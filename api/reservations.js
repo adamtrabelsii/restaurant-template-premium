@@ -1,0 +1,109 @@
+// api/reservations.js
+import { createClient } from '@supabase/supabase-js'
+import { Resend } from 'resend'
+import { timesFor } from '../src/lib/reservationHours.js'
+import { ownerNotificationEmail, guestConfirmationEmail } from './_lib/emailTemplates.js'
+
+const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
+const resend = new Resend(process.env.RESEND_API_KEY)
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+// Generous 1-day grace window so Madrid's UTC+1/+2 offset never rejects a
+// booking made for "today" late in the evening, without needing a timezone
+// library for a check this forgiving.
+function isPastDate(dateStr) {
+  const requested = new Date(`${dateStr}T00:00:00Z`)
+  const graceFloor = new Date(Date.now() - 24 * 60 * 60 * 1000)
+  return requested < graceFloor
+}
+
+// Strips CR/LF from free-text fields before they're stored or interpolated
+// into email subject/body text. Belt-and-suspenders hygiene: most email
+// providers' JSON APIs treat subject as an opaque string (not raw SMTP
+// text), but stripping control chars costs nothing and closes the door on
+// any downstream provider that behaves unexpectedly.
+const stripControlChars = (s) => String(s).replace(/[\r\n]+/g, ' ').trim()
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    res.status(405).json({ ok: false, error: 'method_not_allowed' })
+    return
+  }
+
+  const body = req.body || {}
+  const { website, date, time, guests, name, email, phone, notes, locale } = body
+
+  // Honeypot: bots fill every field, including this hidden one. Real users
+  // never see it. Respond exactly like a success so we don't tip them off.
+  if (website) {
+    res.status(200).json({ ok: true })
+    return
+  }
+
+  if (!date || !time || !guests || !name || !email || !phone) {
+    res.status(400).json({ ok: false, error: 'invalid' })
+    return
+  }
+  if (!EMAIL_RE.test(email)) {
+    res.status(400).json({ ok: false, error: 'invalid' })
+    return
+  }
+  if (isPastDate(date)) {
+    res.status(400).json({ ok: false, error: 'invalid' })
+    return
+  }
+
+  const allowed = timesFor(date)
+  if (!allowed || !allowed.includes(time)) {
+    res.status(400).json({ ok: false, error: 'closed' })
+    return
+  }
+
+  const safeLocale = locale === 'en' ? 'en' : 'es'
+  const row = {
+    date,
+    time,
+    guests: Number(guests),
+    name: stripControlChars(name).slice(0, 200),
+    email: String(email).slice(0, 200),
+    phone: stripControlChars(phone).slice(0, 50),
+    notes: notes ? stripControlChars(notes).slice(0, 1000) : null,
+    locale: safeLocale,
+  }
+
+  const { error: insertError } = await supabase.from('reservations').insert(row)
+  if (insertError) {
+    console.error('reservations insert failed', insertError)
+    res.status(500).json({ ok: false, error: 'server_error' })
+    return
+  }
+
+  // The booking is saved — from here on, email failures are logged only,
+  // never surfaced as a failure to the guest.
+  try {
+    const owner = ownerNotificationEmail(row)
+    await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL,
+      to: process.env.RESTAURANT_NOTIFICATION_EMAIL,
+      subject: owner.subject,
+      text: owner.text,
+    })
+  } catch (err) {
+    console.error('owner notification email failed', err)
+  }
+
+  try {
+    const guest = guestConfirmationEmail(safeLocale, row)
+    await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL,
+      to: row.email,
+      subject: guest.subject,
+      text: guest.text,
+    })
+  } catch (err) {
+    console.error('guest confirmation email failed', err)
+  }
+
+  res.status(200).json({ ok: true })
+}
