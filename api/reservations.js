@@ -9,12 +9,17 @@ const resend = new Resend(process.env.RESEND_API_KEY)
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-// Generous 1-day grace window so Madrid's UTC+1/+2 offset never rejects a
-// booking made for "today" late in the evening, without needing a timezone
-// library for a check this forgiving.
+// Generous 2-day grace window because "today" is computed from the guest's
+// browser-local date, not a fixed restaurant timezone. Depending on how far
+// behind UTC the guest's timezone is (up to UTC-12) and how late in their
+// own day they're booking, their local "today" can map to a UTC-midnight
+// instant that's more than 24 hours behind the server's UTC clock. Widening
+// the window comfortably covers every real-world UTC offset (UTC-12 to
+// UTC+14) plus a full day of "how late in their day" the guest might be,
+// without needing per-request timezone math.
 function isPastDate(dateStr) {
   const requested = new Date(`${dateStr}T00:00:00Z`)
-  const graceFloor = new Date(Date.now() - 24 * 60 * 60 * 1000)
+  const graceFloor = new Date(Date.now() - 48 * 60 * 60 * 1000)
   return requested < graceFloor
 }
 
@@ -31,79 +36,92 @@ export default async function handler(req, res) {
     return
   }
 
-  const body = req.body || {}
-  const { website, date, time, guests, name, email, phone, notes, locale } = body
+  try {
+    const body = req.body || {}
+    const { website, date, time, guests, name, email, phone, notes, locale } = body
 
-  // Honeypot: bots fill every field, including this hidden one. Real users
-  // never see it. Respond exactly like a success so we don't tip them off.
-  if (website) {
+    // Honeypot: bots fill every field, including this hidden one. Real users
+    // never see it. Respond exactly like a success so we don't tip them off.
+    if (website) {
+      res.status(200).json({ ok: true })
+      return
+    }
+
+    if (!date || !time || !guests || !name || !email || !phone) {
+      res.status(400).json({ ok: false, error: 'invalid' })
+      return
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(`${date}T00:00:00Z`).getTime())) {
+      res.status(400).json({ ok: false, error: 'invalid' })
+      return
+    }
+    if (!Number.isInteger(guests) || guests < 1 || guests > 20) {
+      res.status(400).json({ ok: false, error: 'invalid' })
+      return
+    }
+    if (!EMAIL_RE.test(email)) {
+      res.status(400).json({ ok: false, error: 'invalid' })
+      return
+    }
+    if (isPastDate(date)) {
+      res.status(400).json({ ok: false, error: 'invalid' })
+      return
+    }
+
+    const allowed = timesFor(date)
+    if (!allowed || !allowed.includes(time)) {
+      res.status(400).json({ ok: false, error: 'closed' })
+      return
+    }
+
+    const safeLocale = locale === 'en' ? 'en' : 'es'
+    const row = {
+      date,
+      time,
+      guests: Number(guests),
+      name: stripControlChars(name).slice(0, 200),
+      email: String(email).slice(0, 200),
+      phone: stripControlChars(phone).slice(0, 50),
+      notes: notes ? stripControlChars(notes).slice(0, 1000) : null,
+      locale: safeLocale,
+    }
+
+    const { error: insertError } = await supabase.from('reservations').insert(row)
+    if (insertError) {
+      console.error('reservations insert failed', insertError)
+      res.status(500).json({ ok: false, error: 'server_error' })
+      return
+    }
+
+    // The booking is saved — from here on, email failures are logged only,
+    // never surfaced as a failure to the guest.
+    try {
+      const owner = ownerNotificationEmail(row)
+      await resend.emails.send({
+        from: process.env.RESEND_FROM_EMAIL,
+        to: process.env.RESTAURANT_NOTIFICATION_EMAIL,
+        subject: owner.subject,
+        text: owner.text,
+      })
+    } catch (err) {
+      console.error('owner notification email failed', err)
+    }
+
+    try {
+      const guest = guestConfirmationEmail(safeLocale, row)
+      await resend.emails.send({
+        from: process.env.RESEND_FROM_EMAIL,
+        to: row.email,
+        subject: guest.subject,
+        text: guest.text,
+      })
+    } catch (err) {
+      console.error('guest confirmation email failed', err)
+    }
+
     res.status(200).json({ ok: true })
-    return
-  }
-
-  if (!date || !time || !guests || !name || !email || !phone) {
-    res.status(400).json({ ok: false, error: 'invalid' })
-    return
-  }
-  if (!EMAIL_RE.test(email)) {
-    res.status(400).json({ ok: false, error: 'invalid' })
-    return
-  }
-  if (isPastDate(date)) {
-    res.status(400).json({ ok: false, error: 'invalid' })
-    return
-  }
-
-  const allowed = timesFor(date)
-  if (!allowed || !allowed.includes(time)) {
-    res.status(400).json({ ok: false, error: 'closed' })
-    return
-  }
-
-  const safeLocale = locale === 'en' ? 'en' : 'es'
-  const row = {
-    date,
-    time,
-    guests: Number(guests),
-    name: stripControlChars(name).slice(0, 200),
-    email: String(email).slice(0, 200),
-    phone: stripControlChars(phone).slice(0, 50),
-    notes: notes ? stripControlChars(notes).slice(0, 1000) : null,
-    locale: safeLocale,
-  }
-
-  const { error: insertError } = await supabase.from('reservations').insert(row)
-  if (insertError) {
-    console.error('reservations insert failed', insertError)
+  } catch (err) {
+    console.error('reservations handler failed', err)
     res.status(500).json({ ok: false, error: 'server_error' })
-    return
   }
-
-  // The booking is saved — from here on, email failures are logged only,
-  // never surfaced as a failure to the guest.
-  try {
-    const owner = ownerNotificationEmail(row)
-    await resend.emails.send({
-      from: process.env.RESEND_FROM_EMAIL,
-      to: process.env.RESTAURANT_NOTIFICATION_EMAIL,
-      subject: owner.subject,
-      text: owner.text,
-    })
-  } catch (err) {
-    console.error('owner notification email failed', err)
-  }
-
-  try {
-    const guest = guestConfirmationEmail(safeLocale, row)
-    await resend.emails.send({
-      from: process.env.RESEND_FROM_EMAIL,
-      to: row.email,
-      subject: guest.subject,
-      text: guest.text,
-    })
-  } catch (err) {
-    console.error('guest confirmation email failed', err)
-  }
-
-  res.status(200).json({ ok: true })
 }
