@@ -42,13 +42,21 @@ export default function Dashboard() {
   useEffect(() => { load() }, [load])
 
   async function updateStatus(id, status) {
-    await supabase.from('reservations').update({ status }).eq('id', id)
+    const { error } = await supabase.from('reservations').update({ status }).eq('id', id)
+    if (error) {
+      setError(error.message)
+      return
+    }
     load()
   }
 
   async function deleteRow(id) {
     if (!window.confirm('Delete this reservation?')) return
-    await supabase.from('reservations').delete().eq('id', id)
+    const { error } = await supabase.from('reservations').delete().eq('id', id)
+    if (error) {
+      setError(error.message)
+      return
+    }
     load()
   }
 
