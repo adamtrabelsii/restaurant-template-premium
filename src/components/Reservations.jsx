@@ -3,26 +3,15 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useLanguage } from '../i18n/LanguageContext'
 import Reveal from './common/Reveal'
 import FloatingPaths from './ui/floating-paths'
+import { DINNER_TIMES, SUNDAY_TIMES, timesFor } from '../lib/reservationHours'
 
 const FIELD = 'w-full bg-transparent border-b border-white/15 text-white font-montserrat text-sm py-3 outline-none placeholder:text-white/25 focus:border-ardor-gold transition-colors duration-200'
-const DINNER_TIMES = ['19:00', '19:30', '20:00', '20:30', '21:00', '21:30', '22:00']
-const SUNDAY_TIMES = ['13:00', '13:30', '14:00', '14:30', '15:00', '15:30']
 const GUESTS = [1, 2, 3, 4, 5, 6, 7, 8]
 const STEPS = ['date', 'guests', 'details']
 const EASE = [0.16, 1, 0.3, 1]
 
 // Local date (not UTC) so the min doesn't drift around midnight
 const todayLocal = () => new Date().toLocaleDateString('en-CA')
-
-// Matches the opening hours in the footer + JSON-LD:
-// closed Mondays, lunch-only Sundays, dinner Tue–Sat.
-function timesFor(dateStr) {
-  if (!dateStr) return DINNER_TIMES
-  const day = new Date(`${dateStr}T12:00:00`).getDay()
-  if (day === 1) return null // Monday — closed
-  if (day === 0) return SUNDAY_TIMES
-  return DINNER_TIMES
-}
 
 export default function Reservations({ reducedMotion }) {
   const { t } = useLanguage()
