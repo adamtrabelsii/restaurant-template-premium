@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import AdminLayout from './AdminLayout'
+import AddEditModal from './AddEditModal'
 
 const STATUSES = ['pending', 'confirmed', 'cancelled', 'seated', 'no_show']
 const todayLocal = () => new Date().toLocaleDateString('en-CA')
@@ -13,6 +14,7 @@ export default function Dashboard() {
   const [dateFilter, setDateFilter] = useState('upcoming')
   const [statusFilter, setStatusFilter] = useState('all')
   const [customDate, setCustomDate] = useState(todayLocal())
+  const [modalRow, setModalRow] = useState(null) // null = closed, {} = new, {...} = edit
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -76,6 +78,9 @@ export default function Dashboard() {
           <option value="all">All statuses</option>
           {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
         </select>
+        <button onClick={() => setModalRow({})} className="ml-auto bg-ardor-gold text-ardor-darker text-xs uppercase tracking-wider font-medium px-4 py-2 rounded-sm cursor-pointer">
+          + Add reservation
+        </button>
       </div>
 
       {loading && <p className="text-white/50 text-sm">Loading…</p>}
@@ -118,6 +123,7 @@ export default function Dashboard() {
                     </select>
                   </td>
                   <td className="py-2 pr-4 whitespace-nowrap">
+                    <button onClick={() => setModalRow(r)} className="text-ardor-gold hover:underline cursor-pointer mr-3">Edit</button>
                     <button onClick={() => deleteRow(r.id)} className="text-ardor-red hover:underline cursor-pointer">Delete</button>
                   </td>
                 </tr>
@@ -125,6 +131,14 @@ export default function Dashboard() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {modalRow !== null && (
+        <AddEditModal
+          initial={modalRow}
+          onClose={() => setModalRow(null)}
+          onSaved={() => { setModalRow(null); load() }}
+        />
       )}
     </AdminLayout>
   )
