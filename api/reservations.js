@@ -51,7 +51,16 @@ export default async function handler(req, res) {
       res.status(400).json({ ok: false, error: 'invalid' })
       return
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(`${date}T00:00:00Z`).getTime())) {
+    const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+    const dateMatch = DATE_RE.exec(date)
+    const parsedDate = dateMatch ? new Date(`${date}T00:00:00Z`) : null
+    const isValidCalendarDate =
+      dateMatch &&
+      !Number.isNaN(parsedDate.getTime()) &&
+      parsedDate.getUTCFullYear() === Number(dateMatch[1]) &&
+      parsedDate.getUTCMonth() + 1 === Number(dateMatch[2]) &&
+      parsedDate.getUTCDate() === Number(dateMatch[3])
+    if (!isValidCalendarDate) {
       res.status(400).json({ ok: false, error: 'invalid' })
       return
     }
