@@ -39,6 +39,10 @@ export default function AddEditModal({ initial, onClose, onSaved }) {
 
   async function handleSubmit(e) {
     e.preventDefault()
+    // Intentionally more permissive than the public reservation endpoint (api/reservations.js):
+    // no calendar day-of-week/hours allowlisting (timesFor()) and no past-date rejection here.
+    // Staff need to be able to enter walk-in/phone/private-event bookings that fall outside the
+    // normal public-facing rules, so don't "fix" this by copy-pasting the stricter public checks.
     if (!form.date || !form.time || !form.name || !form.email || !form.phone) {
       setError('Please fill in date, time, name, email and phone.')
       return
