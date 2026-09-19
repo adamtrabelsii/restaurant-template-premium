@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import AdminLayout from './AdminLayout'
 import AddEditModal from './AddEditModal'
+import { STATUSES } from './constants'
 
-const STATUSES = ['pending', 'confirmed', 'cancelled', 'seated', 'no_show']
 const todayLocal = () => new Date().toLocaleDateString('en-CA')
 
 export default function Dashboard() {
@@ -137,7 +137,7 @@ export default function Dashboard() {
         <AddEditModal
           initial={modalRow}
           onClose={() => setModalRow(null)}
-          onSaved={() => { setModalRow(null); load() }}
+          onSaved={async () => { await load(); setModalRow(null) }}
         />
       )}
     </AdminLayout>

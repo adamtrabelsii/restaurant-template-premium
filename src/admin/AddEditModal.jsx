@@ -1,11 +1,12 @@
 // src/admin/AddEditModal.jsx
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
-
-const STATUSES = ['pending', 'confirmed', 'cancelled', 'seated', 'no_show']
+import { STATUSES } from './constants'
 
 export default function AddEditModal({ initial, onClose, onSaved }) {
   const isEdit = Boolean(initial?.id)
+  const dialogLabel = isEdit ? 'Edit reservation' : 'Add reservation'
+  const dateInputRef = useRef(null)
   const [form, setForm] = useState({
     date: initial?.date || '',
     time: initial?.time || '',
@@ -21,10 +22,29 @@ export default function AddEditModal({ initial, onClose, onSaved }) {
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
+  // Focus-restoration-to-trigger (like Gallery's lightbox lastTriggerRef) is not
+  // implemented here: Dashboard.jsx's "Add reservation"/"Edit" buttons don't pass
+  // the triggering element down. If needed later, thread it in as a prop.
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    const focusTimer = setTimeout(() => dateInputRef.current?.focus(), 0)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = ''
+      clearTimeout(focusTimer)
+    }
+  }, [onClose])
+
   async function handleSubmit(e) {
     e.preventDefault()
     if (!form.date || !form.time || !form.name || !form.email || !form.phone) {
       setError('Please fill in date, time, name, email and phone.')
+      return
+    }
+    if (!Number.isInteger(Number(form.guests)) || Number(form.guests) < 1 || Number(form.guests) > 20) {
+      setError('Guests must be a whole number between 1 and 20.')
       return
     }
     setSaving(true)
@@ -43,18 +63,24 @@ export default function AddEditModal({ initial, onClose, onSaved }) {
   }
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-6 z-50" onClick={onClose}>
+    <div
+      className="fixed inset-0 bg-black/70 flex items-center justify-center p-6 z-50"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={dialogLabel}
+    >
       <form
         onSubmit={handleSubmit}
         onClick={e => e.stopPropagation()}
         className="bg-ardor-mid border border-white/10 rounded-sm p-6 w-full max-w-md space-y-4"
       >
-        <h2 className="font-cormorant italic text-xl text-white">{isEdit ? 'Edit reservation' : 'Add reservation'}</h2>
+        <h2 className="font-cormorant italic text-xl text-white">{dialogLabel}</h2>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-[10px] uppercase tracking-wider text-white/50 mb-1">Date</label>
-            <input type="date" required value={form.date} onChange={e => set('date', e.target.value)}
+            <input ref={dateInputRef} type="date" required value={form.date} onChange={e => set('date', e.target.value)}
               className="w-full bg-transparent border border-white/15 text-white text-sm px-2 py-2 rounded-sm [color-scheme:dark]" />
           </div>
           <div>
