@@ -165,6 +165,7 @@
     "eyebrow": "Join Us",
     "title": "Book a Table",
     "blurb": "Reserve your table at ARDOR. We look forward to welcoming you.",
+    "honeypotLabel": "Website",
     "labels": {
       "name": "Full Name",
       "email": "Email",

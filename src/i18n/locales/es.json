@@ -165,6 +165,7 @@
     "eyebrow": "Únete",
     "title": "Haz Tu Reserva",
     "blurb": "Reserva tu mesa en ARDOR. Te esperamos con ilusión.",
+    "honeypotLabel": "Sitio web",
     "labels": {
       "name": "Nombre Completo",
       "email": "Correo Electrónico",

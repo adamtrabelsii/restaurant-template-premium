@@ -21,7 +21,10 @@ export default function Reservations({ reducedMotion }) {
   const [error, setError] = useState(null)
   const [data, setData] = useState({ date: '', time: '', guests: '', name: '', email: '', phone: '', notes: '', website: '' })
 
-  const update = (k, v) => setData(d => ({ ...d, [k]: v }))
+  const update = (k, v) => {
+    setData(d => ({ ...d, [k]: v }))
+    if (error) setError(null)
+  }
   const times = timesFor(data.date)
   const isMonday = data.date && times === null
   const isSunday = data.date && times === SUNDAY_TIMES
@@ -39,6 +42,7 @@ export default function Reservations({ reducedMotion }) {
 
   async function handleSubmit(e) {
     e.preventDefault()
+    if (loading) return
     if (!canNext()) return
     setLoading(true)
     setError(null)
@@ -128,7 +132,7 @@ export default function Reservations({ reducedMotion }) {
               <form onSubmit={handleSubmit} noValidate>
                 {/* Honeypot — hidden from real visitors, catches simple bots */}
                 <div style={{ position: 'absolute', left: '-9999px', opacity: 0, height: 0, overflow: 'hidden' }} aria-hidden="true">
-                  <label htmlFor="res-website">Website</label>
+                  <label htmlFor="res-website">{t('reservations.honeypotLabel')}</label>
                   <input
                     id="res-website"
                     name="website"
@@ -288,7 +292,7 @@ export default function Reservations({ reducedMotion }) {
                 <div className="flex items-center justify-between mt-10 pt-6 border-t border-white/5">
                   <button
                     type="button"
-                    onClick={() => setStep(s => Math.max(0, s - 1))}
+                    onClick={() => { setStep(s => Math.max(0, s - 1)); setError(null) }}
                     disabled={step === 0}
                     className="font-montserrat text-[11px] tracking-[0.3em] uppercase text-ardor-muted disabled:opacity-30 hover:text-white transition-colors duration-200 cursor-pointer disabled:cursor-not-allowed"
                   >
@@ -298,7 +302,7 @@ export default function Reservations({ reducedMotion }) {
                   {step < STEPS.length - 1 ? (
                     <button
                       type="button"
-                      onClick={() => canNext() && setStep(s => s + 1)}
+                      onClick={() => { if (canNext()) { setStep(s => s + 1); setError(null) } }}
                       disabled={!canNext()}
                       className="relative font-montserrat text-[11px] tracking-[0.3em] uppercase text-white px-8 py-3 rounded-full overflow-hidden border border-white/15 group disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                     >
