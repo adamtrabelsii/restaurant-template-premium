@@ -8,11 +8,14 @@ export default function RequireAuth({ children }) {
 
   useEffect(() => {
     let mounted = true
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return
-      setStatus(data.session ? 'in' : 'out')
-    })
+    // onAuthStateChange fires once immediately on subscribe with an
+    // INITIAL_SESSION event carrying the current session, then again on
+    // every subsequent auth change — so this single subscription covers
+    // both the initial check and ongoing changes with no separate
+    // getSession() call (which could otherwise race and overwrite a
+    // fresher state with a stale one).
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return
       setStatus(session ? 'in' : 'out')
     })
     return () => {
@@ -22,7 +25,7 @@ export default function RequireAuth({ children }) {
   }, [])
 
   if (status === 'checking') {
-    return <div className="min-h-screen flex items-center justify-center bg-ardor-darker text-white/50 font-montserrat text-sm">Loading…</div>
+    return <div role="status" className="min-h-screen flex items-center justify-center bg-ardor-darker text-white/50 font-montserrat text-sm">Loading…</div>
   }
   if (status === 'out') {
     return <Navigate to="/admin/login" replace />
