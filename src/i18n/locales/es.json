@@ -168,13 +168,17 @@
     "labels": {
       "name": "Nombre Completo",
       "email": "Correo Electrónico",
+      "phone": "Teléfono",
+      "notes": "Peticiones especiales (opcional)",
       "date": "Fecha",
       "time": "Hora",
       "guests": "Comensales"
     },
     "placeholders": {
       "name": "Ana García",
-      "email": "ana@ejemplo.com"
+      "email": "ana@ejemplo.com",
+      "phone": "+34 600 000 000",
+      "notes": "Alergias, celebraciones, preferencia de mesa…"
     },
     "guestSingular": "comensal",
     "guestPlural": "comensales",
@@ -186,7 +190,13 @@
     "submit": "Confirmar Reserva",
     "submitting": "Reservando…",
     "successTitle": "¡Perfecto! Tu mesa está reservada.",
-    "successBody": "Este sitio es una demostración — no se ha realizado una reserva real."
+    "successBody": "Te hemos enviado un correo de confirmación.",
+    "errors": {
+      "invalid": "Revisa tus datos e inténtalo de nuevo.",
+      "closed": "Ese horario ya no está disponible — elige otro, por favor.",
+      "server": "Algo salió mal por nuestra parte — inténtalo de nuevo en un momento.",
+      "network": "No pudimos conectar con el servidor — comprueba tu conexión e inténtalo de nuevo."
+    }
   },
   "footer": {
     "tagline": "Donde la Pasión se Encuentra con el Plato",

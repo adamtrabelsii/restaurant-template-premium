@@ -168,13 +168,17 @@
     "labels": {
       "name": "Full Name",
       "email": "Email",
+      "phone": "Phone",
+      "notes": "Special requests (optional)",
       "date": "Date",
       "time": "Time",
       "guests": "Guests"
     },
     "placeholders": {
       "name": "Ana García",
-      "email": "ana@example.com"
+      "email": "ana@example.com",
+      "phone": "+34 600 000 000",
+      "notes": "Allergies, celebrations, seating preference…"
     },
     "guestSingular": "guest",
     "guestPlural": "guests",
@@ -186,7 +190,13 @@
     "submit": "Confirm Reservation",
     "submitting": "Reserving…",
     "successTitle": "Perfect! Your table is reserved.",
-    "successBody": "This is a concept showcase — no real reservation was made."
+    "successBody": "A confirmation email is on its way to you.",
+    "errors": {
+      "invalid": "Please check your details and try again.",
+      "closed": "That time is no longer available — please pick another.",
+      "server": "Something went wrong on our end — please try again in a moment.",
+      "network": "Couldn't reach the server — check your connection and try again."
+    }
   },
   "footer": {
     "tagline": "Where Passion Meets the Plate",
