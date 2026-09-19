@@ -11,6 +11,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
       <Routes>
+        {/* Intentional catch-all: any path other than /admin/* renders the homepage (App has no internal routes) */}
         <Route path="/*" element={<LanguageProvider><App /></LanguageProvider>} />
         <Route
           path="/admin/*"
