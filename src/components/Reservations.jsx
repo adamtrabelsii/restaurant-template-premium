@@ -14,11 +14,12 @@ const EASE = [0.16, 1, 0.3, 1]
 const todayLocal = () => new Date().toLocaleDateString('en-CA')
 
 export default function Reservations({ reducedMotion }) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const [step, setStep] = useState(0)
   const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [data, setData] = useState({ date: '', time: '', guests: '', name: '', email: '' })
+  const [error, setError] = useState(null)
+  const [data, setData] = useState({ date: '', time: '', guests: '', name: '', email: '', phone: '', notes: '', website: '' })
 
   const update = (k, v) => setData(d => ({ ...d, [k]: v }))
   const times = timesFor(data.date)
@@ -33,17 +34,32 @@ export default function Reservations({ reducedMotion }) {
   const canNext = () => {
     if (step === 0) return data.date && data.time && !isMonday
     if (step === 1) return data.guests
-    return data.name && data.email
+    return data.name && data.email && data.phone
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
     if (!canNext()) return
     setLoading(true)
-    setTimeout(() => {
+    setError(null)
+    try {
+      const res = await fetch('/api/reservations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...data, locale: lang }),
+      })
+      const resBody = await res.json().catch(() => ({}))
+      if (!res.ok || !resBody.ok) {
+        setError(resBody.error === 'closed' ? 'closed' : resBody.error === 'invalid' ? 'invalid' : 'server')
+        setLoading(false)
+        return
+      }
       setLoading(false)
       setSubmitted(true)
-    }, 1200)
+    } catch {
+      setError('network')
+      setLoading(false)
+    }
   }
 
   return (
@@ -110,6 +126,20 @@ export default function Reservations({ reducedMotion }) {
               </div>
 
               <form onSubmit={handleSubmit} noValidate>
+                {/* Honeypot — hidden from real visitors, catches simple bots */}
+                <div style={{ position: 'absolute', left: '-9999px', opacity: 0, height: 0, overflow: 'hidden' }} aria-hidden="true">
+                  <label htmlFor="res-website">Website</label>
+                  <input
+                    id="res-website"
+                    name="website"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={data.website}
+                    onChange={e => update('website', e.target.value)}
+                  />
+                </div>
+
                 <AnimatePresence mode="wait">
                   {step === 0 && (
                     <motion.div
@@ -221,12 +251,38 @@ export default function Reservations({ reducedMotion }) {
                           className={FIELD}
                         />
                       </div>
+                      <div>
+                        <label htmlFor="res-phone" className="block font-montserrat text-[10px] tracking-[0.4em] uppercase text-ardor-muted mb-3">{t('reservations.labels.phone')}</label>
+                        <input
+                          id="res-phone" type="tel" required
+                          value={data.phone}
+                          onChange={e => update('phone', e.target.value)}
+                          placeholder={t('reservations.placeholders.phone')}
+                          className={FIELD}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="res-notes" className="block font-montserrat text-[10px] tracking-[0.4em] uppercase text-ardor-muted mb-3">{t('reservations.labels.notes')}</label>
+                        <textarea
+                          id="res-notes" rows={2}
+                          value={data.notes}
+                          onChange={e => update('notes', e.target.value)}
+                          placeholder={t('reservations.placeholders.notes')}
+                          className={`${FIELD} resize-none`}
+                        />
+                      </div>
                       <div className="pt-2 text-xs font-montserrat text-white/40 leading-relaxed">
                         {data.date} · {data.time} · {data.guests} {data.guests === 1 ? t('reservations.guestSingular') : t('reservations.guestPlural')}
                       </div>
                     </motion.div>
                   )}
                 </AnimatePresence>
+
+                {error && (
+                  <p role="alert" className="font-montserrat text-xs text-ardor-red mt-6">
+                    {t(`reservations.errors.${error}`)}
+                  </p>
+                )}
 
                 {/* Nav buttons */}
                 <div className="flex items-center justify-between mt-10 pt-6 border-t border-white/5">
