@@ -1,7 +1,8 @@
 // api/reservations.js
 import { createClient } from '@supabase/supabase-js'
 import { Resend } from 'resend'
-import { timesFor } from '../src/lib/reservationHours.js'
+import { slotsForDate } from '../src/lib/schedule.js'
+import { fetchScheduleRules } from '../src/lib/scheduleData.js'
 import { ownerNotificationEmail, guestConfirmationEmail } from './_lib/emailTemplates.js'
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
@@ -77,7 +78,8 @@ export default async function handler(req, res) {
       return
     }
 
-    const allowed = timesFor(date)
+    const { rules, overrides } = await fetchScheduleRules(supabase, date)
+    const allowed = slotsForDate(date, rules, overrides)
     if (!allowed || !allowed.includes(time)) {
       res.status(400).json({ ok: false, error: 'closed' })
       return
