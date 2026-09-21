@@ -169,6 +169,7 @@
     "labels": {
       "name": "Nombre Completo",
       "email": "Correo Electrónico",
+      "optional": "opcional",
       "phone": "Teléfono",
       "notes": "Peticiones especiales (opcional)",
       "date": "Fecha",

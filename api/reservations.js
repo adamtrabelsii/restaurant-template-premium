@@ -47,7 +47,7 @@ export default async function handler(req, res) {
       return
     }
 
-    if (!date || !time || !guests || !name || !email || !phone) {
+    if (!date || !time || !guests || !name || !phone) {
       res.status(400).json({ ok: false, error: 'invalid' })
       return
     }
@@ -68,7 +68,7 @@ export default async function handler(req, res) {
       res.status(400).json({ ok: false, error: 'invalid' })
       return
     }
-    if (!EMAIL_RE.test(email)) {
+    if (email && !EMAIL_RE.test(email)) {
       res.status(400).json({ ok: false, error: 'invalid' })
       return
     }
@@ -89,7 +89,7 @@ export default async function handler(req, res) {
       time,
       guests: Number(guests),
       name: stripControlChars(name).slice(0, 200),
-      email: String(email).slice(0, 200),
+      email: email ? String(email).slice(0, 200) : null,
       phone: stripControlChars(phone).slice(0, 50),
       notes: notes ? stripControlChars(notes).slice(0, 1000) : null,
       locale: safeLocale,
@@ -116,16 +116,18 @@ export default async function handler(req, res) {
       console.error('owner notification email failed', err)
     }
 
-    try {
-      const guest = guestConfirmationEmail(safeLocale, row)
-      await resend.emails.send({
-        from: process.env.RESEND_FROM_EMAIL,
-        to: row.email,
-        subject: guest.subject,
-        text: guest.text,
-      })
-    } catch (err) {
-      console.error('guest confirmation email failed', err)
+    if (row.email) {
+      try {
+        const guest = guestConfirmationEmail(safeLocale, row)
+        await resend.emails.send({
+          from: process.env.RESEND_FROM_EMAIL,
+          to: row.email,
+          subject: guest.subject,
+          text: guest.text,
+        })
+      } catch (err) {
+        console.error('guest confirmation email failed', err)
+      }
     }
 
     res.status(200).json({ ok: true })

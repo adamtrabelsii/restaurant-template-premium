@@ -111,7 +111,7 @@ export default function Dashboard() {
                   <td className="py-2 pr-4 tabular">{r.guests}</td>
                   <td className="py-2 pr-4">{r.name}</td>
                   <td className="py-2 pr-4 tabular">{r.phone}</td>
-                  <td className="py-2 pr-4">{r.email}</td>
+                  <td className="py-2 pr-4">{r.email || '—'}</td>
                   <td className="py-2 pr-4 max-w-[200px] truncate" title={r.notes || ''}>{r.notes || '—'}</td>
                   <td className="py-2 pr-4">
                     <select

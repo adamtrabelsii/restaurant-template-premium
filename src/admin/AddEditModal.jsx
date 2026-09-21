@@ -43,8 +43,8 @@ export default function AddEditModal({ initial, onClose, onSaved }) {
     // no calendar day-of-week/hours allowlisting (timesFor()) and no past-date rejection here.
     // Staff need to be able to enter walk-in/phone/private-event bookings that fall outside the
     // normal public-facing rules, so don't "fix" this by copy-pasting the stricter public checks.
-    if (!form.date || !form.time || !form.name || !form.email || !form.phone) {
-      setError('Please fill in date, time, name, email and phone.')
+    if (!form.date || !form.time || !form.name || !form.phone) {
+      setError('Please fill in date, time, name and phone.')
       return
     }
     if (!Number.isInteger(Number(form.guests)) || Number(form.guests) < 1 || Number(form.guests) > 20) {
@@ -53,7 +53,7 @@ export default function AddEditModal({ initial, onClose, onSaved }) {
     }
     setSaving(true)
     setError(null)
-    const payload = { ...form, guests: Number(form.guests), locale: initial?.locale || 'es' }
+    const payload = { ...form, email: form.email || null, guests: Number(form.guests), locale: initial?.locale || 'es' }
     const query = isEdit
       ? supabase.from('reservations').update(payload).eq('id', initial.id)
       : supabase.from('reservations').insert(payload)
@@ -108,8 +108,8 @@ export default function AddEditModal({ initial, onClose, onSaved }) {
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-[10px] uppercase tracking-wider text-white/50 mb-1">Email</label>
-            <input type="email" required value={form.email} onChange={e => set('email', e.target.value)}
+            <label className="block text-[10px] uppercase tracking-wider text-white/50 mb-1">Email (optional)</label>
+            <input type="email" value={form.email} onChange={e => set('email', e.target.value)}
               className="w-full bg-transparent border border-white/15 text-white text-sm px-2 py-2 rounded-sm" />
           </div>
           <div>

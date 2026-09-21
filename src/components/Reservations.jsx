@@ -37,7 +37,7 @@ export default function Reservations({ reducedMotion }) {
   const canNext = () => {
     if (step === 0) return data.date && data.time && !isMonday
     if (step === 1) return data.guests
-    return data.name && data.email && data.phone
+    return data.name && data.phone
   }
 
   async function handleSubmit(e) {
@@ -246,9 +246,9 @@ export default function Reservations({ reducedMotion }) {
                         />
                       </div>
                       <div>
-                        <label htmlFor="res-email" className="block font-montserrat text-[10px] tracking-[0.4em] uppercase text-ardor-muted mb-3">{t('reservations.labels.email')}</label>
+                        <label htmlFor="res-email" className="block font-montserrat text-[10px] tracking-[0.4em] uppercase text-ardor-muted mb-3">{t('reservations.labels.email')} <span className="normal-case tracking-normal text-white/30">({t('reservations.labels.optional')})</span></label>
                         <input
-                          id="res-email" type="email" required
+                          id="res-email" type="email"
                           value={data.email}
                           onChange={e => update('email', e.target.value)}
                           placeholder={t('reservations.placeholders.email')}
