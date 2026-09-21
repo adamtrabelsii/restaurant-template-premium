@@ -34,6 +34,9 @@ export default defineConfig(({ mode }) => {
   Object.assign(process.env, loadEnv(mode, process.cwd(), ''))
   return {
     plugins: [react(), localApiPlugin()],
+    test: {
+      environment: 'node',
+    },
     build: {
       target: 'es2020',
       cssCodeSplit: true,
