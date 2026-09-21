@@ -1,14 +1,20 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useLanguage } from '../i18n/LanguageContext'
 import Reveal from './common/Reveal'
 import FloatingPaths from './ui/floating-paths'
-import { DINNER_TIMES, SUNDAY_TIMES, timesFor } from '../lib/reservationHours'
+import { supabase } from '../lib/supabaseClient'
+import { slotsForDate } from '../lib/schedule'
+import { fetchScheduleRules } from '../lib/scheduleData'
 
 const FIELD = 'w-full bg-transparent border-b border-white/15 text-white font-montserrat text-sm py-3 outline-none placeholder:text-white/25 focus:border-ardor-gold transition-colors duration-200'
 const GUESTS = [1, 2, 3, 4, 5, 6, 7, 8]
 const STEPS = ['date', 'guests', 'details']
 const EASE = [0.16, 1, 0.3, 1]
+// Purely cosmetic: what the time grid shows before any date is picked.
+// Not used for validation — once a date is chosen, real slots from the
+// database replace this immediately.
+const PLACEHOLDER_TIMES = ['19:00', '19:30', '20:00', '20:30', '21:00', '21:30', '22:00']
 
 // Local date (not UTC) so the min doesn't drift around midnight
 const todayLocal = () => new Date().toLocaleDateString('en-CA')
@@ -21,21 +27,55 @@ export default function Reservations({ reducedMotion }) {
   const [error, setError] = useState(null)
   const [data, setData] = useState({ date: '', time: '', guests: '', name: '', email: '', phone: '', notes: '', website: '' })
 
+  const [times, setTimes] = useState(null)
+  const [timesLoading, setTimesLoading] = useState(false)
+  const [scheduleError, setScheduleError] = useState(false)
+
   const update = (k, v) => {
     setData(d => ({ ...d, [k]: v }))
     if (error) setError(null)
   }
-  const times = timesFor(data.date)
-  const isMonday = data.date && times === null
-  const isSunday = data.date && times === SUNDAY_TIMES
+
+  useEffect(() => {
+    if (!data.date) {
+      setTimes(null)
+      setScheduleError(false)
+      return
+    }
+    let cancelled = false
+    setTimesLoading(true)
+    setScheduleError(false)
+    fetchScheduleRules(supabase, data.date)
+      .then(({ rules, overrides }) => {
+        if (cancelled) return
+        const slots = slotsForDate(data.date, rules, overrides)
+        setTimes(slots)
+        setData(d => ({ ...d, time: slots && slots.includes(d.time) ? d.time : '' }))
+      })
+      .catch(() => {
+        if (cancelled) return
+        setScheduleError(true)
+        setTimes(null)
+      })
+      .finally(() => {
+        if (!cancelled) setTimesLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [data.date])
+
+  const isMonday = data.date && !timesLoading && !scheduleError && times === null
+  // Sunday-specific messaging (lunch only) is a static hint tied to today's
+  // seeded schedule, not derived from the data. If the manager changes
+  // which day is lunch-only (Phase 4+), this message needs to become
+  // data-driven too — tracked as follow-up, not done here.
+  const isSunday = data.date && new Date(`${data.date}T12:00:00`).getDay() === 0
 
   const setDate = (v) => {
-    const allowed = timesFor(v)
-    setData(d => ({ ...d, date: v, time: allowed && allowed.includes(d.time) ? d.time : '' }))
+    setData(d => ({ ...d, date: v }))
   }
 
   const canNext = () => {
-    if (step === 0) return data.date && data.time && !isMonday
+    if (step === 0) return data.date && data.time && !isMonday && !timesLoading
     if (step === 1) return data.guests
     return data.name && data.phone
   }
@@ -170,11 +210,16 @@ export default function Reservations({ reducedMotion }) {
                           <p role="status" className="font-montserrat text-xs text-ardor-gold/80 mt-3">{t('reservations.sundayLunch')}</p>
                         )}
                       </div>
-                      {!isMonday && (
+                      {scheduleError && (
+                        <p role="alert" className="font-montserrat text-xs text-ardor-red mt-3">{t('reservations.scheduleError')}</p>
+                      )}
+                      {!isMonday && !scheduleError && (
                         <div>
-                          <p id="res-time-label" className="font-montserrat text-[10px] tracking-[0.4em] uppercase text-ardor-muted mb-3">{t('reservations.labels.time')}</p>
+                          <p id="res-time-label" className="font-montserrat text-[10px] tracking-[0.4em] uppercase text-ardor-muted mb-3">
+                            {timesLoading ? t('reservations.loadingTimes') : t('reservations.labels.time')}
+                          </p>
                           <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-labelledby="res-time-label">
-                            {(times || DINNER_TIMES).map(time => (
+                            {(times || PLACEHOLDER_TIMES).map(time => (
                               <button
                                 key={time}
                                 type="button"

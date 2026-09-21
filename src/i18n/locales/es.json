@@ -189,6 +189,8 @@
     "stepAria": "Paso {n}",
     "closedMonday": "Los lunes permanecemos cerrados — elige otro día, por favor.",
     "sundayLunch": "Los domingos solo servimos almuerzos.",
+    "loadingTimes": "Comprobando disponibilidad…",
+    "scheduleError": "No se pudo comprobar la disponibilidad — elige otra fecha.",
     "submit": "Confirmar Reserva",
     "submitting": "Reservando…",
     "successTitle": "¡Perfecto! Tu mesa está reservada.",

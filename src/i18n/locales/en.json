@@ -189,6 +189,8 @@
     "stepAria": "Step {n}",
     "closedMonday": "We are closed on Mondays — please choose another day.",
     "sundayLunch": "On Sundays we serve lunch only.",
+    "loadingTimes": "Checking availability…",
+    "scheduleError": "Couldn't check availability — please try another date.",
     "submit": "Confirm Reservation",
     "submitting": "Reserving…",
     "successTitle": "Perfect! Your table is reserved.",
