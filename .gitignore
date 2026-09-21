@@ -27,3 +27,6 @@ fix2.md
 # working notes
 fix*.md
 .vercel
+
+# git worktrees for isolated agent work
+.worktrees/
