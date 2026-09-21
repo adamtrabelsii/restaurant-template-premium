@@ -71,6 +71,10 @@ export default function Reservations({ reducedMotion }) {
   // data-driven too — tracked as follow-up, not done here.
   const isSunday = data.date && new Date(`${data.date}T12:00:00`).getDay() === 0
 
+  // Resets times/scheduleError/timesLoading synchronously (batched with the
+  // date change) so isMonday can't flash true for one render before the
+  // effect below commits — see 17419e2. Don't remove as "redundant" with
+  // the effect's own resets.
   const setDate = (v) => {
     setData(d => ({ ...d, date: v }))
     setTimes(null)
@@ -219,7 +223,7 @@ export default function Reservations({ reducedMotion }) {
                       )}
                       {!isMonday && !scheduleError && (
                         <div>
-                          <p id="res-time-label" className="font-montserrat text-[10px] tracking-[0.4em] uppercase text-ardor-muted mb-3">
+                          <p id="res-time-label" role="status" className="font-montserrat text-[10px] tracking-[0.4em] uppercase text-ardor-muted mb-3">
                             {timesLoading ? t('reservations.loadingTimes') : t('reservations.labels.time')}
                           </p>
                           <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-labelledby="res-time-label">
@@ -230,7 +234,8 @@ export default function Reservations({ reducedMotion }) {
                                 role="radio"
                                 aria-checked={data.time === time}
                                 onClick={() => update('time', time)}
-                                className={`font-mono text-xs py-3 rounded-sm border transition-all duration-200 cursor-pointer tabular ${
+                                disabled={timesLoading}
+                                className={`font-mono text-xs py-3 rounded-sm border transition-all duration-200 cursor-pointer tabular disabled:opacity-40 disabled:cursor-not-allowed ${
                                   data.time === time
                                     ? 'border-ardor-gold text-ardor-gold bg-ardor-gold/5'
                                     : 'border-white/10 text-white/70 hover:border-white/30'
