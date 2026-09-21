@@ -19,6 +19,9 @@ function toHHMM(totalMinutes) {
 // Inclusive of both `first` and `last` — matches the previous hardcoded
 // DINNER_TIMES/SUNDAY_TIMES arrays, which both ended exactly on last seating.
 export function generateSlots(firstSeating, lastSeating, slotMinutes) {
+  if (slotMinutes <= 0) {
+    throw new Error(`slotMinutes must be positive, got ${slotMinutes}`)
+  }
   const start = toMinutes(firstSeating)
   const end = toMinutes(lastSeating)
   const slots = []
@@ -28,11 +31,27 @@ export function generateSlots(firstSeating, lastSeating, slotMinutes) {
   return slots
 }
 
-// dateStr: 'YYYY-MM-DD'. rules: service_rules rows. overrides: date_overrides
-// rows (any date — caller may pass all of them or pre-filter, this function
-// only looks at ones matching dateStr).
-// Returns an array of 'HH:MM' strings, or null if the restaurant is closed
-// that day.
+/**
+ * Compute available time slots for a given date.
+ *
+ * @param {string} dateStr - Date in 'YYYY-MM-DD' format. Must be a valid date
+ *   string; no fallback is provided for missing/invalid input.
+ * @param {Array} rules - service_rules rows. Expected shape:
+ *   [{weekday, service, first_seating, last_seating, slot_minutes, active}, ...]
+ * @param {Array} overrides - date_overrides rows (may contain any dates; only
+ *   ones matching dateStr are considered). Expected shape:
+ *   [
+ *     {date, kind: 'closed'},
+ *     {date, kind: 'hours', first_seating, last_seating},
+ *     {date, kind: 'capacity', ...} (treated as no-op by this function),
+ *   ]
+ *
+ * @returns {Array<string>} Array of 'HH:MM' strings, or null if the restaurant
+ *   is closed that day.
+ *
+ * @throws {Error} If a 'hours' override lacks first_seating or last_seating,
+ *   or if slotMinutes is invalid.
+ */
 export function slotsForDate(dateStr, rules, overrides) {
   // T12:00 avoids any DST/midnight timezone edge affecting which weekday
   // this resolves to — same technique the old reservationHours.js used.
@@ -41,7 +60,12 @@ export function slotsForDate(dateStr, rules, overrides) {
 
   if (override?.kind === 'closed') return null
 
-  if (override?.kind === 'hours' && override.first_seating && override.last_seating) {
+  if (override?.kind === 'hours') {
+    if (!override.first_seating || !override.last_seating) {
+      throw new Error(
+        `date_override for ${dateStr} has kind "hours" but is missing first_seating/last_seating`
+      )
+    }
     const dayRules = rules.filter(r => r.weekday === weekday && r.active)
     const slotMinutes = dayRules[0]?.slot_minutes ?? 30
     return generateSlots(override.first_seating, override.last_seating, slotMinutes)

@@ -17,6 +17,14 @@ describe('generateSlots', () => {
   it('returns a single slot when first and last seating are equal', () => {
     expect(generateSlots('21:00', '21:00', 30)).toEqual(['21:00'])
   })
+
+  it('throws an error if slotMinutes is zero', () => {
+    expect(() => generateSlots('19:00', '22:00', 0)).toThrow()
+  })
+
+  it('throws an error if slotMinutes is negative', () => {
+    expect(() => generateSlots('19:00', '22:00', -30)).toThrow()
+  })
 })
 
 describe('slotsForDate', () => {
@@ -72,5 +80,15 @@ describe('slotsForDate', () => {
     expect(slotsForDate('2026-09-22', rules, overrides)).toEqual([
       '19:00', '19:30', '20:00', '20:30', '21:00', '21:30', '22:00',
     ])
+  })
+
+  it('throws if a hours override is missing first_seating', () => {
+    const overrides = [{ date: '2026-09-22', kind: 'hours', last_seating: '21:00' }]
+    expect(() => slotsForDate('2026-09-22', rules, overrides)).toThrow()
+  })
+
+  it('throws if a hours override is missing last_seating', () => {
+    const overrides = [{ date: '2026-09-22', kind: 'hours', first_seating: '19:00' }]
+    expect(() => slotsForDate('2026-09-22', rules, overrides)).toThrow()
   })
 })
