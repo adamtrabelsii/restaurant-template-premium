@@ -40,6 +40,7 @@ export default function Reservations({ reducedMotion }) {
     if (!data.date) {
       setTimes(null)
       setScheduleError(false)
+      setTimesLoading(false)
       return
     }
     let cancelled = false
@@ -72,6 +73,9 @@ export default function Reservations({ reducedMotion }) {
 
   const setDate = (v) => {
     setData(d => ({ ...d, date: v }))
+    setTimes(null)
+    setScheduleError(false)
+    if (v) setTimesLoading(true)
   }
 
   const canNext = () => {
