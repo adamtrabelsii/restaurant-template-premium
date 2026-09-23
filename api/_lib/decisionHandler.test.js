@@ -72,13 +72,13 @@ describe('decision handler', () => {
     const deps = makeDeps({ rpc: () => Promise.resolve({ data: { ...baseRow, email: null }, error: null }) }); const res = makeRes()
     await createDecisionHandler(deps)(req(), res)
     expect(deps.send).not.toHaveBeenCalled()
-    expect(res.body).toEqual({ ok: true, status: 'confirmed', emailed: false })
+    expect(res.body).toEqual({ ok: true, status: 'confirmed', emailed: false, emailIssue: 'no_email' })
   })
   it('still succeeds (emailed:false) if the email provider fails', async () => {
     const deps = makeDeps({ sendImpl: () => Promise.reject(new Error('resend down')) }); const res = makeRes()
     await createDecisionHandler(deps)(req(), res)
     expect(res.statusCode).toBe(200)
-    expect(res.body).toEqual({ ok: true, status: 'confirmed', emailed: false })
+    expect(res.body).toEqual({ ok: true, status: 'confirmed', emailed: false, emailIssue: 'send_failed' })
   })
   it('maps database errors to HTTP codes', async () => {
     const cases = [['not_found', 404], ['not_pending', 409], ['lapsed', 409], ['past_slot', 409],['invalid_action', 400], ['something else', 500]]

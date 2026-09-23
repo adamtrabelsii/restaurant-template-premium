@@ -43,7 +43,7 @@ export default function AdminLayout({ children }) {
         <h1 className="font-cormorant italic text-xl">ARDOR Admin</h1>
         <nav className="flex items-center gap-5 text-xs uppercase tracking-wider">
           <NavLink to="/admin" end className={({ isActive }) => (isActive ? 'text-ardor-gold' : 'text-white/50 hover:text-white')}>
-            Requests{pending > 0 && <span className="ml-2 bg-ardor-red text-white rounded-full px-2 py-0.5 text-[10px]" aria-label={`${pending} pending`}>{pending}</span>}
+            Requests{pending > 0 && <><span className="ml-2 bg-ardor-red text-white rounded-full px-2 py-0.5 text-[10px]" aria-hidden="true">{pending}</span><span className="sr-only">{pending} pending {pending === 1 ? 'request' : 'requests'}</span></>}
           </NavLink>
           <NavLink to="/admin/bookings" className={({ isActive }) => (isActive ? 'text-ardor-gold' : 'text-white/50 hover:text-white')}>All bookings</NavLink>
         </nav>

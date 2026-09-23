@@ -35,6 +35,14 @@ describe('expire handler', () => {
       expect(d.supabase.rpc).not.toHaveBeenCalled()
     }
   })
+  it('rejects a token of a different length and one of equal length but different value', async () => {
+    for (const authorization of ['Bearer s3cret-longer', 'Bearer s3cre', 'Bearer s3crex']) {
+      const d = deps(); const res = makeRes()
+      await createExpireHandler(d)(req({ headers: { authorization } }), res)
+      expect(res.statusCode).toBe(401)
+      expect(d.supabase.rpc).not.toHaveBeenCalled()
+    }
+  })
   it('rejects methods other than GET/POST', async () => {
     const d = deps(); const res = makeRes()
     await createExpireHandler(d)(req({ method: 'DELETE' }), res)

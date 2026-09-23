@@ -25,9 +25,10 @@ export async function decideReservation(supabaseClient, id, action, reason, fetc
 export function describeDecision(action, result, row) {
   if (result.ok) {
     const verb = action === 'approve' ? 'Approved' : 'Declined'
-    return result.emailed
-      ? `${verb}. ${row.name} was emailed.`
-      : `${verb}. No email was sent (none on file or sending failed): call ${row.name} at ${row.phone}.`
+    if (result.emailed) return `${verb}. ${row.name} was emailed.`
+    if (result.emailIssue === 'no_email') return `${verb}. No email on file: call ${row.name} at ${row.phone}.`
+    if (result.emailIssue === 'send_failed') return `${verb}. The email could not be sent: call ${row.name} at ${row.phone}.`
+    return `${verb}. No email was sent (none on file or sending failed): call ${row.name} at ${row.phone}.`
   }
   switch (result.error) {
     case 'not_pending': return 'This request was already handled. The list has been refreshed.'

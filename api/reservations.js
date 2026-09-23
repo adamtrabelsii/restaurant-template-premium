@@ -56,7 +56,7 @@ export default async function handler(req, res) {
       res.status(400).json({ ok: false, error: 'invalid' })
       return
     }
-    const DATE_RE =/^(\d{4})-(\d{2})-(\d{2})$/
+    const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
     const dateMatch = DATE_RE.exec(date)
     const parsedDate = dateMatch ? new Date(`${date}T00:00:00Z`) : null
     const isValidCalendarDate =

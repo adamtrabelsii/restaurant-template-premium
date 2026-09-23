@@ -5,7 +5,14 @@
 // Marks stale pending requests as expired (seats were already released by the
 // database) and emails guests who left an email and whose date has not passed.
 
+import { timingSafeEqual } from 'node:crypto'
 import { guestExpiredEmail } from './emailTemplates.js'
+
+function tokenMatches(header, secret) {
+  const given = Buffer.from(String(header || ''))
+  const expected = Buffer.from(`Bearer ${secret}`)
+  return given.length === expected.length && timingSafeEqual(given, expected)
+}
 
 export function createExpireHandler({ supabase, resend, env }) {
   return async function handler(req, res) {
@@ -18,7 +25,7 @@ export function createExpireHandler({ supabase, resend, env }) {
       res.status(500).json({ ok: false, error: 'cron_not_configured' })
       return
     }
-    if (String(req.headers?.authorization || '') !== `Bearer ${env.CRON_SECRET}`) {
+    if (!tokenMatches(req.headers?.authorization, env.CRON_SECRET)) {
       res.status(401).json({ ok: false, error: 'unauthorized' })
       return
     }

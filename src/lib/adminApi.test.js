@@ -43,6 +43,10 @@ describe('describeDecision', () => {
     expect(m).toContain('+34 600')
     expect(m.toLowerCase()).toContain('call')
   })
+  it('says why no email went out', () => {
+    expect(describeDecision('approve', { ok: true, emailed: false, emailIssue: 'no_email' }, r)).toBe('Approved. No email on file: call Ana at +34 600.')
+    expect(describeDecision('decline', { ok: true, emailed: false, emailIssue: 'send_failed' }, r)).toBe('Declined. The email could not be sent: call Ana at +34 600.')
+  })
   it('explains a past booking time', () => {
     expect(describeDecision('approve', { ok: false, error: 'past_slot' }, r).toLowerCase()).toContain('already passed')
   })

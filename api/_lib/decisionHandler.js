@@ -60,7 +60,9 @@ export function createDecisionHandler({ supabase, resend, env }) {
 
       // The decision is saved; an email failure must never undo or hide it.
       let emailed = false
+      let emailIssue = 'no_email'
       if (row?.email) {
+        emailIssue = 'send_failed'
         try {
           const mail = action === 'approve'
             ? guestConfirmedEmail(row.locale, row)
@@ -72,7 +74,9 @@ export function createDecisionHandler({ supabase, resend, env }) {
         }
       }
 
-      res.status(200).json({ ok: true, status: row?.status, emailed })
+      res.status(200).json(emailed
+        ? { ok: true, status: row?.status, emailed: true }
+        : { ok: true, status: row?.status, emailed: false, emailIssue })
     } catch (err) {
       console.error('reservation-decision failed', err)
       res.status(500).json({ ok: false, error: 'server_error' })

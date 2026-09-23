@@ -5,6 +5,8 @@ import { MANUAL_STATUSES } from './constants'
 
 export default function AddEditModal({ initial, onClose, onSaved }) {
   const isEdit = Boolean(initial?.id)
+  // Pending rows are approved/declined on the Requests page so the guest is emailed.
+  const pendingEdit = isEdit && initial.status === 'pending'
   const dialogLabel = isEdit ? 'Edit reservation' : 'Add reservation'
   const dateInputRef = useRef(null)
   const [form, setForm] = useState({
@@ -18,6 +20,9 @@ export default function AddEditModal({ initial, onClose, onSaved }) {
     // Staff-added bookings default to confirmed because a pending row now lapses after the hold time.
     status: initial?.status || 'confirmed',
   })
+  const statusOptions = pendingEdit
+    ? ['pending', 'cancelled']
+    : MANUAL_STATUSES.includes(form.status) ? MANUAL_STATUSES : [...MANUAL_STATUSES, form.status]
   const [error, setError] = useState(null)
   const [saving, setSaving] = useState(false)
 
@@ -130,8 +135,11 @@ export default function AddEditModal({ initial, onClose, onSaved }) {
           <label className="block text-[10px] uppercase tracking-wider text-white/50 mb-1">Status</label>
           <select value={form.status} onChange={e => set('status', e.target.value)}
             className="w-full bg-ardor-darker border border-white/15 text-white text-sm px-2 py-2 rounded-sm">
-            {(MANUAL_STATUSES.includes(form.status) ? MANUAL_STATUSES : [...MANUAL_STATUSES, form.status]).map(s => <option key={s} value={s}>{s}</option>)}
+            {statusOptions.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
+          {pendingEdit && (
+            <p className="text-xs text-white/50 mt-1">To approve or decline, use the Requests page so the guest is emailed.</p>
+          )}
         </div>
 
         {error && <p role="alert" className="text-xs text-ardor-red">{error}</p>}

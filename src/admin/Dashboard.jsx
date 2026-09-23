@@ -1,10 +1,16 @@
 // src/admin/Dashboard.jsx
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 import AdminLayout from './AdminLayout'
 import AddEditModal from './AddEditModal'
-import { decideReservation, describeDecision, notifyRequestsChanged } from '../lib/adminApi'
+import { notifyRequestsChanged } from '../lib/adminApi'
 import { MANUAL_STATUSES, STATUSES } from './constants'
+
+// Pending rows are approved/declined on the Requests page so the guest is emailed.
+const statusOptions = (status) => status === 'pending'
+  ? ['pending', 'cancelled']
+  : MANUAL_STATUSES.includes(status) ? MANUAL_STATUSES : [...MANUAL_STATUSES, status]
 
 const todayLocal = () => new Date().toLocaleDateString('en-CA')
 
@@ -12,7 +18,6 @@ export default function Dashboard() {
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [notice, setNotice] = useState(null)
   const [dateFilter, setDateFilter] = useState('upcoming')
   const [statusFilter, setStatusFilter] = useState('all')
   const [customDate, setCustomDate] = useState(todayLocal())
@@ -46,26 +51,6 @@ export default function Dashboard() {
   useEffect(() => { load() }, [load])
 
   async function updateStatus(row, status) {
-    setNotice(null)
-    // Approving/declining a pending request must go through the server so the guest is emailed.
-    if (row.status === 'pending' && (status === 'confirmed' || status === 'declined')) {
-      const action = status === 'confirmed' ? 'approve' : 'decline'
-      let reason
-      if (action === 'decline') {
-        const answer = window.prompt('Reason for the guest (optional)')
-        if (answer === null) {
-          load() // cancelled: abort and reset the select
-          return
-        }
-        reason = answer || undefined
-      }
-      const result = await decideReservation(supabase, row.id, action, reason)
-      await load() // load() clears `error`, so set the message afterwards
-      notifyRequestsChanged()
-      if (result.ok) setNotice(describeDecision(action, result, row))
-      else setError(describeDecision(action, result, row))
-      return
-    }
     const { error } = await supabase.from('reservations').update({ status }).eq('id', row.id)
     if (error) {
       setError(error.message)
@@ -107,7 +92,6 @@ export default function Dashboard() {
         </button>
       </div>
 
-      {notice && <p role="status" className="text-sm mb-4 text-ardor-gold">{notice}</p>}
       {loading && <p className="text-white/50 text-sm">Loading…</p>}
       {error && <p role="alert" className="text-ardor-red text-sm">{error}</p>}
       {!loading && !error && rows.length === 0 && <p className="text-white/50 text-sm">No reservations found.</p>}
@@ -144,10 +128,11 @@ export default function Dashboard() {
                       onChange={e => updateStatus(r, e.target.value)}
                       className="bg-ardor-mid border border-white/10 text-xs px-2 py-1 rounded-sm"
                     >
-                      {(MANUAL_STATUSES.includes(r.status) ? MANUAL_STATUSES : [...MANUAL_STATUSES, r.status]).map(s => <option key={s} value={s}>{s}</option>)}
+                      {statusOptions(r.status).map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
                   </td>
                   <td className="py-2 pr-4 whitespace-nowrap">
+                    {r.status === 'pending' && <Link to="/admin" className="text-ardor-gold hover:underline mr-3">Review</Link>}
                     <button onClick={() => setModalRow(r)} className="text-ardor-gold hover:underline cursor-pointer mr-3">Edit</button>
                     <button onClick={() => deleteRow(r.id)} className="text-ardor-red hover:underline cursor-pointer">Delete</button>
                   </td>

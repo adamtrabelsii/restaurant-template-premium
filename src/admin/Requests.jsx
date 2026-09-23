@@ -18,21 +18,26 @@ export default function Requests() {
   const [, setTick] = useState(0) // re-render so "waiting 3 h" stays fresh
 
   const load = useCallback(async () => {
-    const [{ data: settings }, { data, error: fetchError }] = await Promise.all([
-      supabase.from('settings').select('pending_hold_hours').maybeSingle(),
-      supabase.from('reservations').select('*').eq('status', 'pending').order('created_at', { ascending: true }),
-    ])
-    const hours = settings?.pending_hold_hours || 24
-    setHoldHours(hours)
-    if (fetchError) {
-      setError(fetchError.message)
-    } else {
-      setError(null)
-      // Requests past the hold time no longer hold seats and cannot be approved.
-      const cutoff = Date.now() - hours * 3600 * 1000
-      setRows((data || []).filter(r => new Date(r.created_at).getTime() > cutoff))
+    try {
+      const [{ data: settings }, { data, error: fetchError }] = await Promise.all([
+        supabase.from('settings').select('pending_hold_hours').maybeSingle(),
+        supabase.from('reservations').select('*').eq('status', 'pending').order('created_at', { ascending: true }),
+      ])
+      const hours = settings?.pending_hold_hours || 24
+      setHoldHours(hours)
+      if (fetchError) {
+        setError(fetchError.message)
+      } else {
+        setError(null)
+        // Requests past the hold time no longer hold seats and cannot be approved.
+        const cutoff = Date.now() - hours * 3600 * 1000
+        setRows((data || []).filter(r => new Date(r.created_at).getTime() > cutoff))
+      }
+    } catch {
+      setError('Could not load requests. Check your connection and try again.')
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }, [])
 
   useEffect(() => {
@@ -70,9 +75,11 @@ export default function Requests() {
         Each request holds its seats until you answer, or for {holdHours} hours. Oldest first.
       </p>
 
-      {notice && (
-        <p role="status" className={`text-sm mb-4 ${notice.kind === 'ok' ? 'text-ardor-gold' : 'text-ardor-red'}`}>{notice.text}</p>
-      )}
+      <div role="status" aria-live="polite">
+        {notice && (
+          <p className={`text-sm mb-4 ${notice.kind === 'ok' ? 'text-ardor-gold' : 'text-ardor-red'}`}>{notice.text}</p>
+        )}
+      </div>
       {loading && <p className="text-white/50 text-sm">Loading…</p>}
       {error && <p role="alert" className="text-ardor-red text-sm">{error}</p>}
       {!loading && !error && rows.length === 0 && <p className="text-white/50 text-sm">No pending requests.</p>}
@@ -98,12 +105,12 @@ export default function Requests() {
               {declining ? (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <input
-                    type="text" value={reason} onChange={e => setReason(e.target.value)} maxLength={500}
+                    type="text" autoFocus value={reason} onChange={e => setReason(e.target.value)} maxLength={500}
                     placeholder="Reason for the guest (optional)"
                     aria-label={`Reason for declining ${r.name}`}
                     className="flex-1 min-w-[220px] bg-transparent border border-white/15 text-sm px-2 py-2 rounded-sm"
                   />
-                  <button onClick={() => decide(r, 'decline')} disabled={busyId === r.id}
+                  <button onClick={() => decide(r, 'decline')} aria-label={`Confirm decline of ${r.name}`} disabled={busyId === r.id}
                     className="text-xs uppercase tracking-wider px-3 py-2 rounded-sm border border-ardor-red text-ardor-red disabled:opacity-50 cursor-pointer">
                     {busyId === r.id ? 'Declining…' : 'Confirm decline'}
                   </button>
@@ -111,11 +118,11 @@ export default function Requests() {
                 </div>
               ) : (
                 <div className="mt-3 flex gap-3">
-                  <button onClick={() => decide(r, 'approve')} disabled={busyId === r.id}
+                  <button onClick={() => decide(r, 'approve')} aria-label={`Approve ${r.name}`} disabled={busyId === r.id}
                     className="bg-ardor-gold text-ardor-darker text-xs uppercase tracking-wider font-medium px-4 py-2 rounded-sm disabled:opacity-50 cursor-pointer">
                     {busyId === r.id ? 'Approving…' : 'Approve'}
                   </button>
-                  <button onClick={() => { setDecliningId(r.id); setReason(''); setNotice(null) }} disabled={busyId === r.id}
+                  <button onClick={() => { setDecliningId(r.id); setReason(''); setNotice(null) }} aria-label={`Decline ${r.name}`} disabled={busyId === r.id}
                     className="text-xs uppercase tracking-wider px-4 py-2 rounded-sm border border-white/20 text-white/70 hover:text-white disabled:opacity-50 cursor-pointer">
                     Decline
                   </button>
