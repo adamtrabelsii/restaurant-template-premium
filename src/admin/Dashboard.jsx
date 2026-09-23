@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import AdminLayout from './AdminLayout'
 import AddEditModal from './AddEditModal'
-import { STATUSES } from './constants'
+import { decideReservation, describeDecision } from '../lib/adminApi'
+import { MANUAL_STATUSES, STATUSES } from './constants'
 
 const todayLocal = () => new Date().toLocaleDateString('en-CA')
 
@@ -11,6 +12,7 @@ export default function Dashboard() {
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [notice, setNotice] = useState(null)
   const [dateFilter, setDateFilter] = useState('upcoming')
   const [statusFilter, setStatusFilter] = useState('all')
   const [customDate, setCustomDate] = useState(todayLocal())
@@ -43,8 +45,27 @@ export default function Dashboard() {
 
   useEffect(() => { load() }, [load])
 
-  async function updateStatus(id, status) {
-    const { error } = await supabase.from('reservations').update({ status }).eq('id', id)
+  async function updateStatus(row, status) {
+    setNotice(null)
+    // Approving/declining a pending request must go through the server so the guest is emailed.
+    if (row.status === 'pending' && (status === 'confirmed' || status === 'declined')) {
+      const action = status === 'confirmed' ? 'approve' : 'decline'
+      let reason
+      if (action === 'decline') {
+        const answer = window.prompt('Reason for the guest (optional)')
+        if (answer === null) {
+          load() // cancelled: abort and reset the select
+          return
+        }
+        reason = answer || undefined
+      }
+      const result = await decideReservation(supabase, row.id, action, reason)
+      await load() // load() clears `error`, so set the message afterwards
+      if (result.ok) setNotice(describeDecision(action, result, row))
+      else setError(describeDecision(action, result, row))
+      return
+    }
+    const { error } = await supabase.from('reservations').update({ status }).eq('id', row.id)
     if (error) {
       setError(error.message)
       return
@@ -83,6 +104,7 @@ export default function Dashboard() {
         </button>
       </div>
 
+      {notice && <p role="status" className="text-sm mb-4 text-ardor-gold">{notice}</p>}
       {loading && <p className="text-white/50 text-sm">Loading…</p>}
       {error && <p role="alert" className="text-ardor-red text-sm">{error}</p>}
       {!loading && !error && rows.length === 0 && <p className="text-white/50 text-sm">No reservations found.</p>}
@@ -116,10 +138,10 @@ export default function Dashboard() {
                   <td className="py-2 pr-4">
                     <select
                       value={r.status}
-                      onChange={e => updateStatus(r.id, e.target.value)}
+                      onChange={e => updateStatus(r, e.target.value)}
                       className="bg-ardor-mid border border-white/10 text-xs px-2 py-1 rounded-sm"
                     >
-                      {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                      {(MANUAL_STATUSES.includes(r.status) ? MANUAL_STATUSES : [...MANUAL_STATUSES, r.status]).map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
                   </td>
                   <td className="py-2 pr-4 whitespace-nowrap">

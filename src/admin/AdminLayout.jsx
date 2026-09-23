@@ -1,15 +1,33 @@
 // src/admin/AdminLayout.jsx
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 
 export default function AdminLayout({ children }) {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
 
+  const [pending, setPending] = useState(0)
+
   useEffect(() => {
     document.title = 'Admin · ARDOR'
     supabase.auth.getUser().then(({ data }) => setEmail(data.user?.email || ''))
+  }, [])
+
+  useEffect(() => {
+    let mounted = true
+    // Counts stale pending rows too until the cron flips them; the Requests list itself filters them.
+    const loadCount = () =>
+      supabase.from('reservations').select('id', { count: 'exact', head: true }).eq('status', 'pending')
+        .then(({ count }) => { if (mounted) setPending(count || 0) })
+    loadCount()
+    const refresh = setInterval(loadCount, 60000)
+    window.addEventListener('focus', loadCount)
+    return () => {
+      mounted = false
+      clearInterval(refresh)
+      window.removeEventListener('focus', loadCount)
+    }
   }, [])
 
   async function handleLogout() {
@@ -21,6 +39,12 @@ export default function AdminLayout({ children }) {
     <div className="min-h-screen bg-ardor-darker text-white">
       <header className="flex items-center justify-between px-6 py-4 border-b border-white/10">
         <h1 className="font-cormorant italic text-xl">ARDOR Admin</h1>
+        <nav className="flex items-center gap-5 text-xs uppercase tracking-wider">
+          <NavLink to="/admin" end className={({ isActive }) => (isActive ? 'text-ardor-gold' : 'text-white/50 hover:text-white')}>
+            Requests{pending > 0 && <span className="ml-2 bg-ardor-red text-white rounded-full px-2 py-0.5 text-[10px]" aria-label={`${pending} pending`}>{pending}</span>}
+          </NavLink>
+          <NavLink to="/admin/bookings" className={({ isActive }) => (isActive ? 'text-ardor-gold' : 'text-white/50 hover:text-white')}>All bookings</NavLink>
+        </nav>
         <div className="flex items-center gap-4 text-xs text-white/50">
           <span>{email}</span>
           <button onClick={handleLogout} className="uppercase tracking-wider hover:text-ardor-gold cursor-pointer">Log out</button>

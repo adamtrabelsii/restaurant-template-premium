@@ -2,6 +2,7 @@
 import { Routes, Route } from 'react-router-dom'
 import Login from './Login'
 import Dashboard from './Dashboard'
+import Requests from './Requests'
 import RequireAuth from './RequireAuth'
 
 export default function AdminApp() {
@@ -11,14 +12,8 @@ export default function AdminApp() {
           otherwise an unauthenticated visit to /admin/login would itself redirect to
           /admin/login, creating a login <-> dashboard redirect loop. */}
       <Route path="login" element={<Login />} />
-      <Route
-        path="*"
-        element={
-          <RequireAuth>
-            <Dashboard />
-          </RequireAuth>
-        }
-      />
+      <Route path="bookings" element={<RequireAuth><Dashboard /></RequireAuth>} />
+      <Route path="*" element={<RequireAuth><Requests /></RequireAuth>} />
     </Routes>
   )
 }
