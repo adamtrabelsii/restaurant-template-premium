@@ -282,15 +282,16 @@ export default function Reservations({ reducedMotion }) {
                           className={`${FIELD} [color-scheme:dark]`}
                         />
                         {isClosed && (
-                          <p role="status" className="font-montserrat text-xs text-ardor-red mt-3">
-                            {t('reservations.closedDay')}{scheduleNote ? ` ${scheduleNote}` : ''}
-                          </p>
+                          <div role="status" className="mt-3 space-y-1">
+                            <p className="font-montserrat text-xs text-ardor-red">{t('reservations.closedDay')}</p>
+                            {scheduleNote && <p className="font-montserrat text-xs text-ardor-gold/80">{scheduleNote}</p>}
+                          </div>
                         )}
                         {!isClosed && openHours && (
-                          <p role="status" className="font-montserrat text-xs text-ardor-gold/80 mt-3">
-                            {t('reservations.openHours').replace('{hours}', openHours)}
-                            {scheduleNote ? ` ${scheduleNote}` : ''}
-                          </p>
+                          <div role="status" className="mt-3 space-y-1">
+                            <p className="font-montserrat text-xs text-ardor-gold/80">{t('reservations.openHours').replace('{hours}', openHours)}</p>
+                            {scheduleNote && <p className="font-montserrat text-xs text-white/70">{scheduleNote}</p>}
+                          </div>
                         )}
                         {scheduleError && (
                           <p role="alert" className="font-montserrat text-xs text-ardor-red mt-3">{t('reservations.scheduleError')}</p>

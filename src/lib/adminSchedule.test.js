@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   monthBounds, shiftMonth, monthGrid, buildOverride, buildBlock, describeOverride, describeBlock,
   validateRule, validateTurnBands, validateSettings, bookingsOutsideWindow, bookingsInWindow, peakWarning,
+  pacingWarning, describeRemoval, isPastDate, bookingsPhrase,
 } from './adminSchedule.js'
 
 describe('month helpers', () => {
@@ -146,5 +147,46 @@ describe('booking helpers', () => {
     expect(peakWarning(30, 20)).toMatch(/30/)
     expect(peakWarning(20, 20)).toBeNull()
     expect(peakWarning(0, 5)).toBeNull()
+  })
+})
+
+describe('pacingWarning', () => {
+  it('is null when there is no pacing or it fits the largest party', () => {
+    expect(pacingWarning(null, 8)).toBeNull()
+    expect(pacingWarning(undefined, 8)).toBeNull()
+    expect(pacingWarning(8, 8)).toBeNull()
+    expect(pacingWarning(12, 8)).toBeNull()
+  })
+  it('warns with the real numbers when smaller', () => {
+    expect(pacingWarning(3, 8)).toBe('Arrivals per slot (3) is smaller than your largest party (8), so bigger parties can never book.')
+    expect(pacingWarning(0, 8)).toContain('(0)')
+  })
+})
+
+describe('bookingsPhrase', () => {
+  it('handles singular and plural', () => {
+    expect(bookingsPhrase(1)).toBe('This booking stays booked.')
+    expect(bookingsPhrase(3)).toBe('These 3 bookings stay booked.')
+  })
+})
+
+describe('isPastDate', () => {
+  it('is true only for dates before today', () => {
+    expect(isPastDate('2026-09-22', '2026-09-23')).toBe(true)
+    expect(isPastDate('2026-09-23', '2026-09-23')).toBe(false)
+    expect(isPastDate('2026-10-01', '2026-09-23')).toBe(false)
+  })
+})
+
+describe('describeRemoval', () => {
+  const bk = [{ id: 1, time: '19:00', name: 'A', guests: 2, phone: '1' }]
+  it('needs no warning for capacity, stop_sell, closed or no bookings', () => {
+    expect(describeRemoval({ kind: 'capacity' }, bk)).toBeNull()
+    expect(describeRemoval({ kind: 'stop_sell' }, bk)).toBeNull()
+    expect(describeRemoval({ kind: 'closed' }, bk)).toBeNull()
+    expect(describeRemoval({ kind: 'hours' }, [])).toBeNull()
+  })
+  it('warns when removing hours with bookings', () => {
+    expect(describeRemoval({ kind: 'hours' }, bk).text).toContain('Removing this puts the day back to its normal schedule.')
   })
 })

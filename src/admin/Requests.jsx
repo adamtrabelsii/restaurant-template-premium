@@ -89,7 +89,7 @@ export default function Requests() {
           const level = ageLevel(r.created_at, holdHours)
           const declining = decliningId === r.id
           return (
-            <li key={r.id} className="border border-white/10 bg-ardor-mid rounded-sm p-4">
+            <li key={r.id} className="border border-white/10 bg-ardor-mid rounded-sm p-3 sm:p-4">
               <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
                 <span className="font-medium">{r.name}</span>
                 <span className="tabular">{r.date} · {r.time}</span>
@@ -98,7 +98,7 @@ export default function Requests() {
               </div>
               <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-white/70 mt-2">
                 <a href={`tel:${r.phone}`} className="tabular hover:text-ardor-gold">{r.phone}</a>
-                <span>{r.email || 'no email on file'}</span>
+                <span className="break-all">{r.email || 'no email on file'}</span>
               </div>
               {r.notes && <p className="text-sm text-white/60 mt-2">“{r.notes}”</p>}
 
@@ -117,7 +117,7 @@ export default function Requests() {
                   <button onClick={() => { setDecliningId(null); setReason('') }} className="text-xs uppercase tracking-wider text-white/50 hover:text-white cursor-pointer">Cancel</button>
                 </div>
               ) : (
-                <div className="mt-3 flex gap-3">
+                <div className="mt-3 flex flex-wrap gap-3">
                   <button onClick={() => decide(r, 'approve')} aria-label={`Approve ${r.name}`} disabled={busyId === r.id}
                     className="bg-ardor-gold text-ardor-darker text-xs uppercase tracking-wider font-medium px-4 py-2 rounded-sm disabled:opacity-50 cursor-pointer">
                     {busyId === r.id ? 'Approving…' : 'Approve'}

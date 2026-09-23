@@ -158,3 +158,18 @@ export function peakWarning(peak, newCapacity) {
   if (peak <= newCapacity) return null
   return `Already ${peak} covers booked at the busiest time, more than ${newCapacity}. Existing bookings stay, but no new ones will fit.`
 }
+
+export function pacingWarning(pacing, maxParty) {
+  if (pacing === null || pacing === undefined || pacing === '') return null
+  if (!(Number(pacing) < Number(maxParty))) return null
+  return `Arrivals per slot (${pacing}) is smaller than your largest party (${maxParty}), so bigger parties can never book.`
+}
+
+export const bookingsPhrase = (n) => (n === 1 ? 'This booking stays booked.' : `These ${n} bookings stay booked.`)
+
+export const isPastDate = (dateStr, todayStr) => dateStr < todayStr
+
+export function describeRemoval(override, bookings) {
+  if (override.kind !== 'hours' || !bookings || bookings.length === 0) return null
+  return { text: 'Removing this puts the day back to its normal schedule.' }
+}

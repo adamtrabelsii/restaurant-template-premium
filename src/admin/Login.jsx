@@ -1,5 +1,5 @@
 // src/admin/Login.jsx
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 
@@ -9,6 +9,12 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    const skip = document.querySelector('.skip-link')
+    if (skip) skip.style.display = 'none'
+    return () => { if (skip) skip.style.display = '' }
+  }, [])
 
   async function handleSubmit(e) {
     e.preventDefault()

@@ -4,11 +4,11 @@
 import { useEffect, useRef, useState } from 'react'
 import AdminLayout from './AdminLayout'
 import { supabase } from '../lib/supabaseClient'
-import { validateRule, validateTurnBands, validateSettings } from '../lib/adminSchedule'
+import { validateRule, validateTurnBands, validateSettings, pacingWarning } from '../lib/adminSchedule'
 
 const input = 'w-full bg-transparent border border-white/15 text-sm px-2 py-2 rounded-sm'
 const label = 'block text-[10px] uppercase tracking-wider text-white/50 mb-1'
-const btn = 'text-xs uppercase tracking-wider border border-white/25 px-3 py-2 rounded-sm hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed'
+const btn = 'min-h-[36px] text-xs uppercase tracking-wider border border-white/25 px-3 py-2 rounded-sm hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed'
 const hhmm = (t) => String(t || '').slice(0, 5)
 
 // Monday first; values are JS getDay() numbers.
@@ -28,7 +28,7 @@ function useMounted() {
 
 function Section({ title, hint, children }) {
   return (
-    <section className="border border-white/10 rounded-sm p-4 mb-8">
+    <section className="border border-white/10 rounded-sm p-3 sm:p-4 mb-8 min-w-0">
       <h3 className="font-cormorant italic text-xl mb-1">{title}</h3>
       {hint && <p className="text-white/50 text-xs mb-4">{hint}</p>}
       {children}
@@ -134,12 +134,16 @@ function WeeklySchedule() {
   const [rowErrors, setRowErrors] = useState({})
   const [busyKey, setBusyKey] = useState(null)
   const [confirmKey, setConfirmKey] = useState(null)
+  const [warning, setWarning] = useState(null)
+  const maxPartyRef = useRef(null)
   const busyRef = useRef(false)
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       try {
+        supabase.from('settings').select('max_party_size_online').eq('id', true).single()
+          .then(({ data }) => { if (data) maxPartyRef.current = data.max_party_size_online }, () => {})
         const { data, error } = await supabase.from('service_rules').select('*').order('weekday').order('first_seating')
         if (cancelled) return
         if (error) setLoadError(error.message)
@@ -161,6 +165,7 @@ function WeeklySchedule() {
     const row = rows.find(r => r.key === key)
     if (!row) return
     setNotice(null)
+    setWarning(null)
     const payload = {
       weekday: row.weekday,
       service: row.service.trim(),
@@ -191,6 +196,7 @@ function WeeklySchedule() {
         const saved = toRow(data)
         setRows(rs => rs.map(r => (r.key === key ? saved : r)))
         setNotice({ kind: 'ok', text: 'Schedule saved.' })
+        setWarning(maxPartyRef.current == null ? null : pacingWarning(saved.pacing_max_covers === '' ? null : Number(saved.pacing_max_covers), maxPartyRef.current))
       }
     } catch {
       if (mounted.current) setErr(key, 'Could not save. Check your connection and try again.')
@@ -235,11 +241,12 @@ function WeeklySchedule() {
       hint="Changes apply to future bookings only. Existing bookings are never changed or cancelled."
     >
       <Msg loading={loading} loadError={loadError} notice={notice} />
+      {warning && <p role="status" className="text-sm my-2 text-amber-400">{warning}</p>}
       {!loading && !loadError && DAYS.map(([wd, name]) => {
         const dayRows = rows.filter(r => r.weekday === wd)
         return (
           <div key={wd} className="mb-5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm uppercase tracking-wider text-white/70">
                 {name}{dayRows.length === 0 && <span className="text-white/40 normal-case ml-2">Closed</span>}
               </h4>
