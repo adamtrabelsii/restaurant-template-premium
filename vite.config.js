@@ -7,9 +7,12 @@ import react from '@vitejs/plugin-react'
 // this plugin only registers middleware in the dev server, never in build.
 function localApiPlugin() {
   return {
-    name: 'local-api-reservations',
+    name: 'local-api',
     configureServer(server) {
-      server.middlewares.use('/api/reservations', async (req, res) => {
+      server.middlewares.use('/api', async (req, res, next) => {
+        const pathname = (req.url || '').split('?')[0]
+        // e.g. "/reservations" or "/cron/expire-pending"; never "_lib", no dots/traversal.
+        if (!/^\/[a-z0-9-]+(?:\/[a-z0-9-]+)?$/.test(pathname)) return next()
         const chunks = []
         for await (const chunk of req) chunks.push(chunk)
         const raw = Buffer.concat(chunks).toString('utf8')
@@ -20,7 +23,14 @@ function localApiPlugin() {
         }
         res.status = (code) => { res.statusCode = code; return res }
         res.json = (data) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(data)) }
-        const { default: handler } = await import('./api/reservations.js')
+        let handler
+        try {
+          ;({ default: handler } = await server.ssrLoadModule(`/api${pathname}.js`))
+        } catch (err) {
+          if (err?.code !== 'ERR_MODULE_NOT_FOUND' && !/Failed to load url|Cannot find/.test(String(err?.message))) console.error(err)
+          res.status(404).json({ ok: false, error: 'not_found' })
+          return
+        }
         await handler(req, res)
       })
     },
