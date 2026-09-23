@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import AdminLayout from './AdminLayout'
 import AddEditModal from './AddEditModal'
-import { decideReservation, describeDecision } from '../lib/adminApi'
+import { decideReservation, describeDecision, notifyRequestsChanged } from '../lib/adminApi'
 import { MANUAL_STATUSES, STATUSES } from './constants'
 
 const todayLocal = () => new Date().toLocaleDateString('en-CA')
@@ -61,6 +61,7 @@ export default function Dashboard() {
       }
       const result = await decideReservation(supabase, row.id, action, reason)
       await load() // load() clears `error`, so set the message afterwards
+      notifyRequestsChanged()
       if (result.ok) setNotice(describeDecision(action, result, row))
       else setError(describeDecision(action, result, row))
       return
@@ -71,6 +72,7 @@ export default function Dashboard() {
       return
     }
     load()
+    notifyRequestsChanged()
   }
 
   async function deleteRow(id) {
@@ -81,6 +83,7 @@ export default function Dashboard() {
       return
     }
     load()
+    notifyRequestsChanged()
   }
 
   return (
@@ -159,7 +162,7 @@ export default function Dashboard() {
         <AddEditModal
           initial={modalRow}
           onClose={() => setModalRow(null)}
-          onSaved={async () => { await load(); setModalRow(null) }}
+          onSaved={async () => { await load(); notifyRequestsChanged(); setModalRow(null) }}
         />
       )}
     </AdminLayout>

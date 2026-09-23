@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { decideReservation, describeDecision, waitingLabel, ageLevel } from './adminApi.js'
+import { decideReservation, describeDecision, waitingLabel, ageLevel, countOpenRequests, notifyRequestsChanged, REQUESTS_CHANGED_EVENT } from './adminApi.js'
 
 const ID = '11111111-2222-3333-4444-555555555555'
 const client = (token = 'tok') => ({
@@ -64,5 +64,64 @@ describe('waitingLabel / ageLevel', () => {
     expect(ageLevel('2026-10-01T11:00:00Z', 24, now)).toBe('ok')     // 1 h of 24
     expect(ageLevel('2026-10-01T00:00:00Z', 24, now)).toBe('warn')   // 12 h = 50%
     expect(ageLevel('2026-09-30T16:00:00Z', 24, now)).toBe('urgent') // 20 h > 80%
+  })
+})
+
+function fakeCount({ settings = { pending_hold_hours: 12 }, count = 5, error = null, throws = false } = {}) {
+  const calls = []
+  const c = {
+    calls,
+    from(table) {
+      calls.push(['from', table])
+      if (throws) throw new Error('boom')
+      if (table === 'settings') {
+        return { select: (cols) => { calls.push(['select', cols]); return { maybeSingle: () => Promise.resolve({ data: settings }) } } }
+      }
+      const q = {
+        select: (cols, opts) => { calls.push(['select', cols, opts]); return q },
+        eq: (col, val) => { calls.push(['eq', col, val]); return q },
+        gt: (col, val) => { calls.push(['gt', col, val]); return Promise.resolve({ count, error }) },
+      }
+      return q
+    },
+  }
+  return c
+}
+
+describe('countOpenRequests', () => {
+  const now = new Date('2026-10-01T12:00:00Z').getTime()
+  it('counts pending rows newer than the hold cutoff', async () => {
+    const c = fakeCount()
+    expect(await countOpenRequests(c, now)).toBe(5)
+    expect(c.calls).toContainEqual(['from', 'reservations'])
+    expect(c.calls).toContainEqual(['select', 'id', { count: 'exact', head: true }])
+    expect(c.calls).toContainEqual(['eq', 'status', 'pending'])
+    expect(c.calls).toContainEqual(['gt', 'created_at', new Date(now - 12 * 3600 * 1000).toISOString()])
+  })
+  it('defaults to 24 hours when settings are missing', async () => {
+    const c = fakeCount({ settings: null })
+    await countOpenRequests(c, now)
+    expect(c.calls).toContainEqual(['gt', 'created_at', new Date(now - 24 * 3600 * 1000).toISOString()])
+  })
+  it('returns 0 on error or exception', async () => {
+    expect(await countOpenRequests(fakeCount({ error: { message: 'x' }, count: null }), now)).toBe(0)
+    expect(await countOpenRequests(fakeCount({ throws: true }), now)).toBe(0)
+  })
+})
+
+describe('notifyRequestsChanged', () => {
+  it('does nothing without window', () => {
+    expect(() => notifyRequestsChanged()).not.toThrow()
+  })
+  it('dispatches the event when window exists', () => {
+    const dispatchEvent = vi.fn()
+    globalThis.window = { dispatchEvent }
+    try {
+      notifyRequestsChanged()
+    } finally {
+      delete globalThis.window
+    }
+    expect(dispatchEvent).toHaveBeenCalledTimes(1)
+    expect(dispatchEvent.mock.calls[0][0].type).toBe(REQUESTS_CHANGED_EVENT)
   })
 })

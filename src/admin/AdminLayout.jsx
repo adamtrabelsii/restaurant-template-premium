@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
+import { countOpenRequests, REQUESTS_CHANGED_EVENT } from '../lib/adminApi'
 
 export default function AdminLayout({ children }) {
   const navigate = useNavigate()
@@ -16,17 +17,18 @@ export default function AdminLayout({ children }) {
 
   useEffect(() => {
     let mounted = true
-    // Counts stale pending rows too until the cron flips them; the Requests list itself filters them.
+    // Same rule as the Requests list: lapsed pending rows are not counted.
     const loadCount = () =>
-      supabase.from('reservations').select('id', { count: 'exact', head: true }).eq('status', 'pending')
-        .then(({ count }) => { if (mounted) setPending(count || 0) })
+      countOpenRequests(supabase).then(count => { if (mounted) setPending(count) })
     loadCount()
     const refresh = setInterval(loadCount, 60000)
     window.addEventListener('focus', loadCount)
+    window.addEventListener(REQUESTS_CHANGED_EVENT, loadCount)
     return () => {
       mounted = false
       clearInterval(refresh)
       window.removeEventListener('focus', loadCount)
+      window.removeEventListener(REQUESTS_CHANGED_EVENT, loadCount)
     }
   }, [])
 

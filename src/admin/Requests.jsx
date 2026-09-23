@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import AdminLayout from './AdminLayout'
-import { decideReservation, describeDecision, waitingLabel, ageLevel } from '../lib/adminApi'
+import { decideReservation, describeDecision, waitingLabel, ageLevel, notifyRequestsChanged } from '../lib/adminApi'
 
 const LEVEL_CLASS = { ok: 'text-white/50', warn: 'text-amber-400', urgent: 'text-ardor-red' }
 
@@ -59,6 +59,7 @@ export default function Requests() {
       setDecliningId(null)
       setReason('')
       load()
+      notifyRequestsChanged()
     }
   }
 

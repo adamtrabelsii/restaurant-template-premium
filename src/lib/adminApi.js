@@ -55,3 +55,30 @@ export function ageLevel(createdAt, holdHours, now = Date.now()) {
   if (ratio >= 0.5) return 'warn'
   return 'ok'
 }
+
+export const REQUESTS_CHANGED_EVENT = 'ardor:requests-changed'
+
+// Pending requests still inside the hold window: the same set the Requests page shows.
+// The header badge is decorative, so this never throws.
+export async function countOpenRequests(supabaseClient, now = Date.now()) {
+  try {
+    const { data: settings } = await supabaseClient.from('settings').select('pending_hold_hours').maybeSingle()
+    const hours = settings?.pending_hold_hours || 24
+    const cutoff = new Date(now - hours * 3600 * 1000).toISOString()
+    const { count, error } = await supabaseClient
+      .from('reservations')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'pending')
+      .gt('created_at', cutoff)
+    if (error) return 0
+    return count || 0
+  } catch {
+    return 0
+  }
+}
+
+// Tells the admin header to re-count after anything that can change the pending set.
+export function notifyRequestsChanged() {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new Event(REQUESTS_CHANGED_EVENT))
+}
