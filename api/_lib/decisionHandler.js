@@ -11,7 +11,7 @@
 import { guestConfirmedEmail, guestDeclinedEmail } from './emailTemplates.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const DB_ERRORS = { not_found: 404, not_pending: 409, lapsed: 409, invalid_action: 400 }
+const DB_ERRORS = { not_found: 404, not_pending: 409, lapsed: 409, past_slot: 409,invalid_action: 400 }
 
 export function createDecisionHandler({ supabase, resend, env }) {
   return async function handler(req, res) {

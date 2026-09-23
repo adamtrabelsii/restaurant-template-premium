@@ -32,6 +32,7 @@ export function describeDecision(action, result, row) {
   switch (result.error) {
     case 'not_pending': return 'This request was already handled. The list has been refreshed.'
     case 'lapsed': return 'This request expired before it was answered, so its seats were released. Add the booking manually if you still want it.'
+    case 'past_slot': return 'This booking time has already passed, so it cannot be approved. Decline it, or add the booking manually if the guest is still coming.'
     case 'not_found': return 'This request no longer exists.'
     case 'unauthorized': return 'Your session ended. Please log in again.'
     case 'network': return 'Could not reach the server. Check your connection and try again.'

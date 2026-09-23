@@ -81,7 +81,7 @@ describe('decision handler', () => {
     expect(res.body).toEqual({ ok: true, status: 'confirmed', emailed: false })
   })
   it('maps database errors to HTTP codes', async () => {
-    const cases = [['not_found', 404], ['not_pending', 409], ['lapsed', 409], ['invalid_action', 400], ['something else', 500]]
+    const cases = [['not_found', 404], ['not_pending', 409], ['lapsed', 409], ['past_slot', 409],['invalid_action', 400], ['something else', 500]]
     for (const [message, code] of cases) {
       const deps = makeDeps({ rpc: () => Promise.resolve({ data: null, error: { message } }) }); const res = makeRes()
       await createDecisionHandler(deps)(req(), res)

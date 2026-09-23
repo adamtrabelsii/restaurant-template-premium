@@ -158,6 +158,23 @@ begin
   n := n + 1;
   delete from reservations where name = 'SQLTEST';
 
+  -- 4h. A fresh pending request whose slot already passed (yesterday 19:00):
+  --     approve is refused with past_slot, decline still works.
+  insert into reservations (date, time, guests, name, phone, status)
+  values (((now() at time zone (select timezone from settings limit 1))::date) - 1, '19:00', 2, 'SQLTEST', '+34 611 000 006', 'pending')
+  returning id into rid2;
+  begin
+    perform decide_reservation(rid2, 'approve', null);
+    raise exception 'FAIL 4h past slot approve should be refused';
+  exception when others then
+    get stacked diagnostics err = message_text;
+    if err <> 'past_slot' then raise exception 'FAIL 4h expected past_slot, got %', err; end if;
+  end;
+  n := n + 1;
+  rr := decide_reservation(rid2, 'decline', 'x'); n := n + 1;
+  if rr.status <> 'declined' then raise exception 'FAIL 4i declining a past slot should work: got %', rr.status; end if;
+  delete from reservations where name = 'SQLTEST';
+
   -- 5. Declining frees seats: six fresh pending parties of 6 fill 36; declining one leaves 30.
   insert into reservations (date, time, guests, name, phone, status)
   select d, '19:00', 6, 'SQLTEST', '000', 'pending' from generate_series(1, 6);

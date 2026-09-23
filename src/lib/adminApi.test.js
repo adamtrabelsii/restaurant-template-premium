@@ -43,6 +43,9 @@ describe('describeDecision', () => {
     expect(m).toContain('+34 600')
     expect(m.toLowerCase()).toContain('call')
   })
+  it('explains a past booking time', () => {
+    expect(describeDecision('approve', { ok: false, error: 'past_slot' }, r).toLowerCase()).toContain('already passed')
+  })
   it('explains known errors', () => {
     expect(describeDecision('approve', { ok: false, error: 'not_pending' }, r).toLowerCase()).toContain('already')
     expect(describeDecision('approve', { ok: false, error: 'lapsed' }, r).toLowerCase()).toContain('expired')
