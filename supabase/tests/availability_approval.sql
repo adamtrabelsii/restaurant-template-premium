@@ -67,7 +67,41 @@ begin
     if err <> 'too_many_requests' then raise exception 'FAIL 3a expected too_many_requests, got %', err; end if;
   end;
   n := n + 1;
+  -- same last 9 digits, different country-prefix formatting: still capped
+  begin
+    perform request_reservation(d, '20:30', 2, 'SQLTEST', null, '0034600000111', null, 'en');
+    raise exception 'FAIL 3b 0034-prefixed number should have been capped';
+  exception when others then
+    get stacked diagnostics err = message_text;
+    if err <> 'too_many_requests' then raise exception 'FAIL 3b expected too_many_requests, got %', err; end if;
+  end;
+  n := n + 1;
+  begin
+    perform request_reservation(d, '20:30', 2, 'SQLTEST', null, '600000111', null, 'en');
+    raise exception 'FAIL 3c national-format number should have been capped';
+  exception when others then
+    get stacked diagnostics err = message_text;
+    if err <> 'too_many_requests' then raise exception 'FAIL 3c expected too_many_requests, got %', err; end if;
+  end;
+  n := n + 1;
   perform request_reservation(d, '20:30', 2, 'SQLTEST', null, '+34 600 000 222', null, 'en');
+  n := n + 1;
+  delete from reservations where name = 'SQLTEST';
+
+  -- 3d. Blank / short phones (< 6 digits) are not capped.
+  delete from reservations where name = 'SQLTEST';
+  perform request_reservation(d, '19:00', 2, 'SQLTEST', null, '', null, 'en');
+  perform request_reservation(d, '19:30', 2, 'SQLTEST', null, '', null, 'en');
+  perform request_reservation(d, '20:00', 2, 'SQLTEST', null, '', null, 'en');
+  perform request_reservation(d, '20:30', 2, 'SQLTEST', null, '', null, 'en');
+  perform request_reservation(d, '21:00', 2, 'SQLTEST', null, '', null, 'en');
+  n := n + 1;
+  delete from reservations where name = 'SQLTEST';
+  perform request_reservation(d, '19:00', 2, 'SQLTEST', null, '12345', null, 'en');
+  perform request_reservation(d, '19:30', 2, 'SQLTEST', null, '12345', null, 'en');
+  perform request_reservation(d, '20:00', 2, 'SQLTEST', null, '12345', null, 'en');
+  perform request_reservation(d, '20:30', 2, 'SQLTEST', null, '12345', null, 'en');
+  perform request_reservation(d, '21:00', 2, 'SQLTEST', null, '12345', null, 'en');
   n := n + 1;
   delete from reservations where name = 'SQLTEST';
 
