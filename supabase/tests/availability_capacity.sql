@@ -153,5 +153,68 @@ begin
   if has_function_privilege('service_role', 'request_reservation(date,text,int,text,text,text,text,text)', 'execute') is not true then
     raise exception 'FAIL 14e service_role should execute request_reservation'; end if;
 
+  -- 15. Input guards: bad input is refused, never reported as available.
+  delete from reservations where name = 'SQLTEST';
+  delete from date_overrides where date = d and kind = 'capacity';
+  res := check_capacity(d, '20:00', 0); n := n + 1;
+  if res is distinct from 'invalid_input' then raise exception 'FAIL 15a guests 0: got %', coalesce(res,'null'); end if;
+  res := check_capacity(d, '20:00', -3); n := n + 1;
+  if res is distinct from 'invalid_input' then raise exception 'FAIL 15b guests -3: got %', coalesce(res,'null'); end if;
+  res := check_capacity(d, '20:00', null); n := n + 1;
+  if res is distinct from 'invalid_input' then raise exception 'FAIL 15c guests null: got %', coalesce(res,'null'); end if;
+  res := check_capacity(null, '20:00', 2); n := n + 1;
+  if res is distinct from 'invalid_input' then raise exception 'FAIL 15d date null: got %', coalesce(res,'null'); end if;
+  res := check_capacity(d, 'abc', 2); n := n + 1;
+  if res is distinct from 'invalid_input' then raise exception 'FAIL 15e time abc: got %', coalesce(res,'null'); end if;
+  res := check_capacity(d, '25:99', 2); n := n + 1;
+  if res is distinct from 'invalid_input' then raise exception 'FAIL 15f time 25:99: got %', coalesce(res,'null'); end if;
+  res := check_capacity(d, '20:00:30', 2); n := n + 1;
+  if res is not null then raise exception 'FAIL 15g seconds accepted: got %', res; end if;
+
+  -- 16. request_reservation refuses bad input and inserts nothing.
+  begin
+    perform request_reservation(d, '20:00', 0, 'SQLTEST', null, '000', null, 'en');
+    raise exception 'FAIL 16a should have been refused';
+  exception when others then
+    get stacked diagnostics err = message_text;
+    if err <> 'invalid_input' then raise exception 'FAIL 16a expected invalid_input, got %', err; end if;
+  end;
+  n := n + 1;
+  if (select count(*) from reservations where name = 'SQLTEST') <> 0 then
+    raise exception 'FAIL 16b nothing should be inserted';
+  end if;
+  n := n + 1;
+
+  -- 17. Public output collapses pacing / large_parties to 'full'.
+  insert into reservations (date, time, guests, name, phone, status)
+  values (d, '20:00', 6, 'SQLTEST', '000', 'pending'), (d, '20:00', 6, 'SQLTEST', '000', 'pending');
+  res := check_capacity(d, '20:00', 2); n := n + 1;
+  if res is distinct from 'pacing' then raise exception 'FAIL 17a internal pacing: got %', coalesce(res,'null'); end if;
+  select reason into res from get_availability(d, 2, array['20:00']); n := n + 1;
+  if res is distinct from 'full' then raise exception 'FAIL 17b public pacing should be full: got %', coalesce(res,'null'); end if;
+  delete from reservations where name = 'SQLTEST';
+  insert into reservations (date, time, guests, name, phone, status)
+  values (d, '19:00', 8, 'SQLTEST', '000', 'confirmed'), (d, '21:00', 8, 'SQLTEST', '000', 'confirmed');
+  res := check_capacity(d, '20:00', 7); n := n + 1;
+  if res is distinct from 'large_parties' then raise exception 'FAIL 17c internal large_parties: got %', coalesce(res,'null'); end if;
+  select reason into res from get_availability(d, 7, array['20:00']); n := n + 1;
+  if res is distinct from 'full' then raise exception 'FAIL 17d public large_parties should be full: got %', coalesce(res,'null'); end if;
+  delete from reservations where name = 'SQLTEST';
+
+  -- 18. Table constraint: guests must be positive.
+  begin
+    insert into reservations (date, time, guests, name, phone, status)
+    values (d, '20:00', 0, 'SQLTEST', '000', 'pending');
+    raise exception 'FAIL 18 guests = 0 should violate check';
+  exception when check_violation then
+    n := n + 1;
+  end;
+
+  -- 19. Index on reservations(date).
+  n := n + 1;
+  if not exists (select 1 from pg_indexes where tablename = 'reservations' and indexname = 'reservations_date_idx') then
+    raise exception 'FAIL 19 reservations_date_idx missing';
+  end if;
+
   raise exception 'PASS: % assertions', n;
 end $$;
