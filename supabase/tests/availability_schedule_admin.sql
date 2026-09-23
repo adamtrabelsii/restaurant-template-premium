@@ -89,7 +89,8 @@ begin
     raise exception 'FAIL 6c closed day note / internal note leak: %', j; end if;
   delete from date_overrides where date = d;
   j := get_public_settings(); n := n + 1;
-  if (select count(*) from jsonb_object_keys(j)) <> 2 or not (j ? 'response_sla_hours') or not (j ? 'max_party_size_online') then
+  -- (intentional change in phase 4: 3 keys now, booking_horizon_days added)
+  if (select count(*) from jsonb_object_keys(j)) <> 3 or not (j ? 'response_sla_hours') or not (j ? 'max_party_size_online') or not (j ? 'booking_horizon_days') then
     raise exception 'FAIL 6d public settings keys: %', j; end if;
 
   -- 7. check_capacity: closed (outside window / off grid / closed day), stopped, and unaffected capacity.
@@ -198,6 +199,40 @@ begin
     raise exception 'FAIL 11g 501-char internal_note accepted';
   exception when check_violation then null; end;
   n := n + 1;
+
+  -- 12. Overlapping services: every service's slot grid is honoured.
+  insert into service_rules (weekday, service, first_seating, last_seating, slot_minutes, max_covers, pacing_max_covers, max_large_parties)
+    values (3, 'zlunch', '18:00', '20:00', 45, 40, 12, 2);
+  res := check_capacity(d, '19:00', 2); n := n + 1;
+  if res is not null then raise exception 'FAIL 12a dinner grid must be honoured despite earlier lunch: got %', res; end if;
+  res := check_capacity(d, '18:45', 2); n := n + 1;
+  if res is not null then raise exception 'FAIL 12b lunch grid: got %', coalesce(res,'null'); end if;
+  res := check_capacity(d, '19:15', 2); n := n + 1;
+  if res is distinct from 'closed' then raise exception 'FAIL 12c on neither grid: got %', coalesce(res,'null'); end if;
+  res := check_capacity(d, '19:30', 2); n := n + 1;
+  if res is not null then raise exception 'FAIL 12d on both grids: got %', coalesce(res,'null'); end if;
+
+  -- 12e. Offered equals bookable: 'closed' iff on no effective service's grid/window.
+  declare
+    tm int; hhmm text; on_grid boolean; cmp int := 0;
+  begin
+    for tm in select generate_series(17*60, 23*60, 5) loop
+      hhmm := lpad((tm / 60)::text, 2, '0') || ':' || lpad((tm % 60)::text, 2, '0');
+      select exists (
+        select 1 from effective_services(d) e
+         where hhmm_to_min(e.first_seating) <= tm and tm <= hhmm_to_min(e.last_seating)
+           and (tm - hhmm_to_min(e.first_seating)) % greatest(coalesce(e.slot_minutes, 30), 1) = 0
+      ) into on_grid;
+      res := check_capacity(d, hhmm, 1);
+      if (res = 'closed') = on_grid then
+        raise exception 'FAIL 12e parity at %: on_grid=% result=%', hhmm, on_grid, coalesce(res,'null');
+      end if;
+      cmp := cmp + 1;
+    end loop;
+    raise notice 'parity compared % times', cmp;
+    n := n + 1;
+  end;
+  delete from service_rules where weekday = 3 and service = 'zlunch';
 
   -- 9. The public can no longer read configuration tables directly.
   insert into date_overrides (date, service, kind, internal_note) values (d, null, 'closed', 'SQLTEST secret');
