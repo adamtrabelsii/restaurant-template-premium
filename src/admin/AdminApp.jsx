@@ -3,6 +3,8 @@ import { Routes, Route } from 'react-router-dom'
 import Login from './Login'
 import Dashboard from './Dashboard'
 import Requests from './Requests'
+import Calendar from './Calendar'
+import Settings from './Settings'
 import RequireAuth from './RequireAuth'
 
 export default function AdminApp() {
@@ -13,6 +15,8 @@ export default function AdminApp() {
           /admin/login, creating a login <-> dashboard redirect loop. */}
       <Route path="login" element={<Login />} />
       <Route path="bookings" element={<RequireAuth><Dashboard /></RequireAuth>} />
+      <Route path="calendar" element={<RequireAuth><Calendar /></RequireAuth>} />
+      <Route path="settings" element={<RequireAuth><Settings /></RequireAuth>} />
       <Route path="*" element={<RequireAuth><Requests /></RequireAuth>} />
     </Routes>
   )

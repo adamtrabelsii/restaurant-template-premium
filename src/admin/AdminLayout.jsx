@@ -46,6 +46,8 @@ export default function AdminLayout({ children }) {
             Requests{pending > 0 && <><span className="ml-2 bg-ardor-red text-white rounded-full px-2 py-0.5 text-[10px]" aria-hidden="true">{pending}</span><span className="sr-only">{pending} pending {pending === 1 ? 'request' : 'requests'}</span></>}
           </NavLink>
           <NavLink to="/admin/bookings" className={({ isActive }) => (isActive ? 'text-ardor-gold' : 'text-white/50 hover:text-white')}>All bookings</NavLink>
+          <NavLink to="/admin/calendar" className={({ isActive }) => (isActive ? 'text-ardor-gold' : 'text-white/50 hover:text-white')}>Calendar</NavLink>
+          <NavLink to="/admin/settings" className={({ isActive }) => (isActive ? 'text-ardor-gold' : 'text-white/50 hover:text-white')}>Settings</NavLink>
         </nav>
         <div className="flex items-center gap-4 text-xs text-white/50">
           <span>{email}</span>
