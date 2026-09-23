@@ -1,8 +1,6 @@
 // api/reservations.js
 import { createClient } from '@supabase/supabase-js'
 import { Resend } from 'resend'
-import { slotsForDate } from '../src/lib/schedule.js'
-import { fetchScheduleRules } from '../src/lib/scheduleData.js'
 import { ownerNotificationEmail, guestRequestReceivedEmail } from './_lib/emailTemplates.js'
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
@@ -11,7 +9,7 @@ const resend = new Resend(process.env.RESEND_API_KEY)
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const UNAVAILABLE_REASONS = new Set([
-  'party_too_large', 'too_soon', 'too_far', 'full', 'pacing', 'large_parties',
+  'party_too_large', 'too_soon', 'too_far', 'full', 'pacing', 'large_parties', 'stopped',
 ])
 
 // Strips CR/LF from free-text fields before they're stored or interpolated
@@ -78,13 +76,6 @@ export default async function handler(req, res) {
       return
     }
 
-    const { rules, overrides } = await fetchScheduleRules(supabase, date)
-    const allowed = slotsForDate(date, rules, overrides)
-    if (!allowed || !allowed.includes(time)) {
-      res.status(400).json({ ok: false, error: 'closed' })
-      return
-    }
-
     const safeLocale = locale === 'en' ? 'en' : 'es'
     const row = {
       date,
@@ -111,6 +102,10 @@ export default async function handler(req, res) {
       // check_capacity's reason codes come back as the exception message.
       if (rpcError.message === 'invalid_input') {
         res.status(400).json({ ok: false, error: 'invalid' })
+        return
+      }
+      if (rpcError.message === 'closed') {
+        res.status(400).json({ ok: false, error: 'closed' })
         return
       }
       if (rpcError.message === 'too_many_requests') {

@@ -4,8 +4,8 @@ import { useLanguage } from '../i18n/LanguageContext'
 import Reveal from './common/Reveal'
 import FloatingPaths from './ui/floating-paths'
 import { supabase } from '../lib/supabaseClient'
-import { slotsForDate } from '../lib/schedule'
-import { fetchScheduleRules } from '../lib/scheduleData'
+import { slotsFromServices, describeHours } from '../lib/schedule'
+import { fetchPublicSchedule, fetchPublicSettings } from '../lib/scheduleData'
 import { fetchAvailability, unavailableKind } from '../lib/availabilityData'
 
 const FIELD = 'w-full bg-transparent border-b border-white/15 text-white font-montserrat text-sm py-3 outline-none placeholder:text-white/25 focus:border-ardor-gold transition-colors duration-200'
@@ -32,12 +32,13 @@ export default function Reservations({ reducedMotion }) {
   const [availError, setAvailError] = useState(false)
   const [availNonce, setAvailNonce] = useState(0)
   const [slaHours, setSlaHours] = useState(24)
+  const [openHours, setOpenHours] = useState('')
+  const [scheduleNote, setScheduleNote] = useState(null)
 
   useEffect(() => {
     let cancelled = false
-    supabase.from('settings').select('response_sla_hours').maybeSingle()
-      .then(({ data: s }) => { if (!cancelled && s?.response_sla_hours) setSlaHours(s.response_sla_hours) })
-      .catch(() => {})
+    fetchPublicSettings(supabase)
+      .then(s => { if (!cancelled) setSlaHours(s.response_sla_hours) })
     return () => { cancelled = true }
   }, [])
 
@@ -49,6 +50,8 @@ export default function Reservations({ reducedMotion }) {
   useEffect(() => {
     if (!data.date) {
       setTimes(null)
+      setOpenHours('')
+      setScheduleNote(null)
       setScheduleError(false)
       setTimesLoading(false)
       return
@@ -56,17 +59,21 @@ export default function Reservations({ reducedMotion }) {
     let cancelled = false
     setTimesLoading(true)
     setScheduleError(false)
-    fetchScheduleRules(supabase, data.date)
-      .then(({ rules, overrides }) => {
+    fetchPublicSchedule(supabase, data.date)
+      .then(({ services, note }) => {
         if (cancelled) return
-        const slots = slotsForDate(data.date, rules, overrides)
+        const slots = slotsFromServices(services)
         setTimes(slots)
+        setOpenHours(describeHours(services))
+        setScheduleNote(note)
         setData(d => ({ ...d, time: slots && slots.includes(d.time) ? d.time : '' }))
       })
       .catch(() => {
         if (cancelled) return
         setScheduleError(true)
         setTimes(null)
+        setOpenHours('')
+        setScheduleNote(null)
       })
       .finally(() => {
         if (!cancelled) setTimesLoading(false)
@@ -101,20 +108,17 @@ export default function Reservations({ reducedMotion }) {
     return () => { cancelled = true }
   }, [data.date, data.guests, times, availNonce])
 
-  const isMonday = data.date && !timesLoading && !scheduleError && times === null
-  // Sunday-specific messaging (lunch only) is a static hint tied to today's
-  // seeded schedule, not derived from the data. If the manager changes
-  // which day is lunch-only (Phase 4+), this message needs to become
-  // data-driven too — tracked as follow-up, not done here.
-  const isSunday = data.date && new Date(`${data.date}T12:00:00`).getDay() === 0
+  const isClosed = data.date && !timesLoading && !scheduleError && times === null
 
   // Resets times/scheduleError/timesLoading (and stale availability)
-  // synchronously, batched with the date change, so isMonday and the time
+  // synchronously, batched with the date change, so isClosed and the time
   // grid can't flash a stale state for one render before the effects commit —
   // see 17419e2. Don't remove as "redundant" with the effects' own resets.
   const setDate = (v) => {
     setData(d => ({ ...d, date: v }))
     setTimes(null)
+    setOpenHours('')
+    setScheduleNote(null)
     setScheduleError(false)
     setSlotInfo(null)
     if (v) setTimesLoading(true)
@@ -133,7 +137,7 @@ export default function Reservations({ reducedMotion }) {
   const selectedOk = Boolean(slotInfo && slotInfo.some(r => r.slot === data.time && r.available))
 
   const canNext = () => {
-    if (step === 0) return Boolean(data.date && data.guests && !isMonday && !timesLoading && !scheduleError && times && times.length > 0)
+    if (step === 0) return Boolean(data.date && data.guests && !isClosed && !timesLoading && !scheduleError && times && times.length > 0)
     if (step === 1) return Boolean(data.time && selectedOk && !slotsPending)
     return Boolean(data.name && data.phone)
   }
@@ -277,11 +281,16 @@ export default function Reservations({ reducedMotion }) {
                           min={todayLocal()}
                           className={`${FIELD} [color-scheme:dark]`}
                         />
-                        {isMonday && (
-                          <p role="status" className="font-montserrat text-xs text-ardor-red mt-3">{t('reservations.closedMonday')}</p>
+                        {isClosed && (
+                          <p role="status" className="font-montserrat text-xs text-ardor-red mt-3">
+                            {t('reservations.closedDay')}{scheduleNote ? ` ${scheduleNote}` : ''}
+                          </p>
                         )}
-                        {isSunday && (
-                          <p role="status" className="font-montserrat text-xs text-ardor-gold/80 mt-3">{t('reservations.sundayLunch')}</p>
+                        {!isClosed && openHours && (
+                          <p role="status" className="font-montserrat text-xs text-ardor-gold/80 mt-3">
+                            {t('reservations.openHours').replace('{hours}', openHours)}
+                            {scheduleNote ? ` ${scheduleNote}` : ''}
+                          </p>
                         )}
                         {scheduleError && (
                           <p role="alert" className="font-montserrat text-xs text-ardor-red mt-3">{t('reservations.scheduleError')}</p>

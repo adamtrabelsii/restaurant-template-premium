@@ -1,22 +1,25 @@
 // src/lib/scheduleData.js
 //
-// Fetches the raw rows schedule.js needs from Supabase. Works with any
-// supabase-js client — the browser client (src/lib/supabaseClient.js,
-// anon key) or a server-side service-role client (api/reservations.js) —
-// since service_rules/date_overrides are publicly readable (see
-// supabase/migrations/0003_availability_schedule.sql).
+// Reads what is open on a date from the database (get_public_schedule) and the
+// few public settings (get_public_settings). The database computes the
+// effective schedule (weekly rules + that date's overrides); the configuration
+// tables themselves are not publicly readable.
 
-export async function fetchScheduleRules(supabaseClient, dateStr) {
-  const [rulesResult, overridesResult] = await Promise.all([
-    supabaseClient.from('service_rules').select('*').eq('active', true),
-    supabaseClient.from('date_overrides').select('*').eq('date', dateStr),
-  ])
+export async function fetchPublicSchedule(supabaseClient, dateStr) {
+  const { data, error } = await supabaseClient.rpc('get_public_schedule', { p_date: dateStr })
+  if (error) throw error
+  return { services: data?.services || [], note: data?.note ?? null }
+}
 
-  if (rulesResult.error) throw rulesResult.error
-  if (overridesResult.error) throw overridesResult.error
+const DEFAULT_SETTINGS = { response_sla_hours: 24, max_party_size_online: 10 }
 
-  return {
-    rules: rulesResult.data || [],
-    overrides: overridesResult.data || [],
+// Never throws: the booking form must still work if this call fails.
+export async function fetchPublicSettings(supabaseClient) {
+  try {
+    const { data, error } = await supabaseClient.rpc('get_public_settings')
+    if (error || !data) return { ...DEFAULT_SETTINGS }
+    return { ...DEFAULT_SETTINGS, ...data }
+  } catch {
+    return { ...DEFAULT_SETTINGS }
   }
 }

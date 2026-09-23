@@ -1,9 +1,9 @@
 // src/lib/schedule.js
 //
-// Pure functions: given plain rows from `service_rules` and `date_overrides`
-// (see supabase/migrations/0003_availability_schedule.sql), compute which
-// time slots are open on a given date. No Supabase, no network — that's
-// scheduleData.js's job. Keeping this pure is what makes it easy to test.
+// Pure helpers for time slots. The database decides what is open on a date
+// (weekly rules + that date's overrides, via effective_services /
+// get_public_schedule); these functions only turn its answer into slot lists
+// and display text. No Supabase, no network: see scheduleData.js.
 
 function toMinutes(hhmm) {
   const [h, m] = hhmm.split(':').map(Number)
@@ -31,48 +31,16 @@ export function generateSlots(firstSeating, lastSeating, slotMinutes) {
   return slots
 }
 
-/**
- * Compute available time slots for a given date.
- *
- * @param {string} dateStr - Date in 'YYYY-MM-DD' format. Must be a valid date
- *   string; no fallback is provided for missing/invalid input.
- * @param {Array} rules - service_rules rows. Expected shape:
- *   [{weekday, service, first_seating, last_seating, slot_minutes, active}, ...]
- * @param {Array} overrides - date_overrides rows (may contain any dates; only
- *   ones matching dateStr are considered). Expected shape:
- *   [
- *     {date, kind: 'closed'},
- *     {date, kind: 'hours', first_seating, last_seating},
- *     {date, kind: 'capacity', ...} (treated as no-op by this function),
- *   ]
- *
- * @returns {Array<string>} Array of 'HH:MM' strings, or null if the restaurant
- *   is closed that day.
- *
- * @throws {Error} If a 'hours' override lacks first_seating or last_seating,
- *   or if slotMinutes is invalid.
- */
-export function slotsForDate(dateStr, rules, overrides) {
-  // T12:00 avoids any DST/midnight timezone edge affecting which weekday
-  // this resolves to — same technique the old reservationHours.js used.
-  const weekday = new Date(`${dateStr}T12:00:00`).getDay()
-  const override = (overrides || []).find(o => o.date === dateStr)
+// Slots for every service open on a date, as returned by the database's
+// effective_services / get_public_schedule. null means closed.
+export function slotsFromServices(services) {
+  if (!services || services.length === 0) return null
+  const all = services.flatMap(s => generateSlots(s.first_seating, s.last_seating, s.slot_minutes))
+  return [...new Set(all)].sort()
+}
 
-  if (override?.kind === 'closed') return null
-
-  if (override?.kind === 'hours') {
-    if (!override.first_seating || !override.last_seating) {
-      throw new Error(
-        `date_override for ${dateStr} has kind "hours" but is missing first_seating/last_seating`
-      )
-    }
-    const dayRules = rules.filter(r => r.weekday === weekday && r.active)
-    const slotMinutes = dayRules[0]?.slot_minutes ?? 30
-    return generateSlots(override.first_seating, override.last_seating, slotMinutes)
-  }
-
-  const dayRules = rules.filter(r => r.weekday === weekday && r.active)
-  if (dayRules.length === 0) return null
-
-  return dayRules.flatMap(r => generateSlots(r.first_seating, r.last_seating, r.slot_minutes))
+// "13:00–15:30 · 19:00–22:00": the opening windows for display.
+export function describeHours(services) {
+  if (!services || services.length === 0) return ''
+  return services.map(s => `${s.first_seating}–${s.last_seating}`).join(' · ')
 }

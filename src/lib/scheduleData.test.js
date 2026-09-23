@@ -1,63 +1,34 @@
-import { describe, it, expect, vi } from 'vitest'
-import { fetchScheduleRules } from './scheduleData.js'
+import { describe, it, expect } from 'vitest'
+import { fetchPublicSchedule, fetchPublicSettings } from './scheduleData.js'
 
-// Minimal stand-in for the subset of the supabase-js query builder this
-// module actually calls: .from(table).select('*').eq(col, val)
-function makeFakeClient({ rules, overrides }) {
-  return {
-    from(table) {
-      return {
-        select() {
-          return {
-            eq(col, val) {
-              if (table === 'service_rules') {
-                return Promise.resolve({ data: rules, error: null })
-              }
-              if (table === 'date_overrides') {
-                expect(col).toBe('date')
-                expect(val).toBe('2026-09-22')
-                return Promise.resolve({ data: overrides, error: null })
-              }
-              throw new Error(`unexpected table: ${table}`)
-            },
-          }
-        },
-      }
-    },
-  }
-}
-
-describe('fetchScheduleRules', () => {
-  it('returns rules and overrides for the given date', async () => {
-    const client = makeFakeClient({
-      rules: [{ weekday: 2, service: 'dinner', first_seating: '19:00', last_seating: '22:00', slot_minutes: 30, active: true }],
-      overrides: [{ date: '2026-09-22', kind: 'closed' }],
-    })
-    const result = await fetchScheduleRules(client, '2026-09-22')
-    expect(result.rules).toHaveLength(1)
-    expect(result.overrides).toHaveLength(1)
-    expect(result.overrides[0].kind).toBe('closed')
+describe('fetchPublicSchedule', () => {
+  it('calls the public RPC and returns services and note', async () => {
+    let seen
+    const client = { rpc(name, params) { seen = { name, params }; return Promise.resolve({ data: { services: [{ service: 'dinner', first_seating: '19:00', last_seating: '22:00', slot_minutes: 30 }], note: 'Hi' }, error: null }) } }
+    const out = await fetchPublicSchedule(client, '2026-10-07')
+    expect(seen).toEqual({ name: 'get_public_schedule', params: { p_date: '2026-10-07' } })
+    expect(out.services).toHaveLength(1)
+    expect(out.note).toBe('Hi')
   })
-
-  it('returns empty arrays, not null/undefined, when there is no data', async () => {
-    const client = makeFakeClient({ rules: null, overrides: null })
-    const result = await fetchScheduleRules(client, '2026-09-22')
-    expect(result.rules).toEqual([])
-    expect(result.overrides).toEqual([])
+  it('defaults to no services and no note when data is missing', async () => {
+    const client = { rpc: () => Promise.resolve({ data: null, error: null }) }
+    expect(await fetchPublicSchedule(client, '2026-10-07')).toEqual({ services: [], note: null })
   })
+  it('throws when the rpc errors', async () => {
+    const client = { rpc: () => Promise.resolve({ data: null, error: new Error('boom') }) }
+    await expect(fetchPublicSchedule(client, '2026-10-07')).rejects.toThrow('boom')
+  })
+})
 
-  it('throws if the rules query errors', async () => {
-    const client = {
-      from(table) {
-        return {
-          select: () => ({
-            eq: () => table === 'service_rules'
-              ? Promise.resolve({ data: null, error: new Error('boom') })
-              : Promise.resolve({ data: [], error: null }),
-          }),
-        }
-      },
-    }
-    await expect(fetchScheduleRules(client, '2026-09-22')).rejects.toThrow('boom')
+describe('fetchPublicSettings', () => {
+  it('returns the settings object, or defaults when missing', async () => {
+    expect(await fetchPublicSettings({ rpc: () => Promise.resolve({ data: { response_sla_hours: 12, max_party_size_online: 8 }, error: null }) }))
+      .toEqual({ response_sla_hours: 12, max_party_size_online: 8 })
+    expect(await fetchPublicSettings({ rpc: () => Promise.resolve({ data: null, error: null }) }))
+      .toEqual({ response_sla_hours: 24, max_party_size_online: 10 })
+  })
+  it('falls back to defaults when the rpc errors (the site must still work)', async () => {
+    expect(await fetchPublicSettings({ rpc: () => Promise.resolve({ data: null, error: new Error('x') }) }))
+      .toEqual({ response_sla_hours: 24, max_party_size_online: 10 })
   })
 })
