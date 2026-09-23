@@ -112,6 +112,9 @@ export default function Reservations({ reducedMotion }) {
   }
 
   const pickGuests = (g) => {
+    // Re-clicking the selected size changes no effect dependency, so the
+    // availability effect wouldn't re-run to clear the reset below.
+    if (g === data.guests) return
     update('guests', g)
     setSlotInfo(null)
     if (data.date) setAvailLoading(true)
