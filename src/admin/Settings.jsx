@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import AdminLayout from './AdminLayout'
 import { supabase } from '../lib/supabaseClient'
-import { validateRule, validateTurnBands, validateSettings, pacingWarning } from '../lib/adminSchedule'
+import { validateRule, validateTurnBands, validateSettings, pacingWarning, rulesOverlap } from '../lib/adminSchedule'
 
 const input = 'w-full bg-transparent border border-white/15 text-sm px-2 py-2 rounded-sm'
 const label = 'block text-[10px] uppercase tracking-wider text-white/50 mb-1'
@@ -179,6 +179,14 @@ function WeeklySchedule() {
     }
     const problem = validateRule(payload)
     if (problem) { setErr(key, problem); return }
+    const sameName = rows.some(r => r.key !== key && r.weekday === payload.weekday && r.service.trim().toLowerCase() === payload.service.toLowerCase())
+    if (sameName) { setErr(key, 'That weekday already has a service with this name.'); return }
+    const clash = rulesOverlap(rows, { ...payload, id: row.id })
+    if (clash) {
+      const o = clash.other
+      setErr(key, `This overlaps another service on the same day (${o.service} ${hhmm(o.first_seating)}–${hhmm(o.last_seating)}). Overlapping services can make times unbookable.`)
+      return
+    }
     setErr(key, null)
     busyRef.current = true
     setBusyKey(key)

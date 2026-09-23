@@ -48,6 +48,11 @@ describe('describeHours', () => {
     expect(describeHours([{ first_seating: '13:00', last_seating: '15:30' }, { first_seating: '19:00', last_seating: '22:00' }]))
       .toBe('13:00–15:30 · 19:00–22:00')
   })
+  it('lists each distinct window once', () => {
+    const w = { first_seating: '12:00', last_seating: '14:00' }
+    expect(describeHours([w, { ...w }, { first_seating: '19:00', last_seating: '22:00' }])).toBe('12:00–14:00 · 19:00–22:00')
+    expect(describeHours([w, { ...w }])).toBe('12:00–14:00')
+  })
   it('returns an empty string for nothing open', () => {
     expect(describeHours([])).toBe('')
     expect(describeHours(null)).toBe('')

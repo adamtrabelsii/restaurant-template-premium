@@ -1,26 +1,18 @@
 // src/admin/Calendar.jsx
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import AdminLayout from './AdminLayout'
 import DayPanel from './DayPanel'
-import { monthBounds, shiftMonth, monthGrid, isPastDate } from '../lib/adminSchedule'
+import { monthBounds, shiftMonth, monthGrid, isPastDate, todayIn } from '../lib/adminSchedule'
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-function currentMonth() {
-  const now = new Date()
-  return { year: now.getFullYear(), month: now.getMonth() + 1 }
-}
+const monthOf = (dateStr) => ({ year: Number(dateStr.slice(0, 4)), month: Number(dateStr.slice(5, 7)) })
 
 function fillClass(ratio) {
   if (ratio >= 1) return 'bg-ardor-red'
   if (ratio >= 0.7) return 'bg-amber-400'
   return 'bg-white/40'
-}
-
-export const todayStr = () => {
-  const n = new Date()
-  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`
 }
 
 function dayLabel(date, row, past) {
@@ -36,12 +28,25 @@ function dayLabel(date, row, past) {
 }
 
 export default function Calendar() {
-  const [{ year, month }, setYM] = useState(currentMonth)
+  const [{ year, month }, setYM] = useState(() => monthOf(todayIn()))
   const [days, setDays] = useState({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [selected, setSelected] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [timeZone, setTimeZone] = useState(null)
+  const navigated = useRef(false)
+
+  // The restaurant's own timezone decides what "today" is.
+  useEffect(() => {
+    let cancelled = false
+    supabase.from('settings').select('timezone').maybeSingle().then(({ data }) => {
+      if (cancelled || !data?.timezone) return
+      setTimeZone(data.timezone)
+      if (!navigated.current) setYM(monthOf(todayIn(data.timezone)))
+    }, () => {})
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -50,6 +55,7 @@ export default function Calendar() {
     supabase.rpc('admin_month_overview', { p_from: from, p_to: to }).then(({ data, error: err }) => {
       if (cancelled) return
       if (err) {
+        setDays({})
         setError(err.message)
       } else {
         setError(null)
@@ -60,13 +66,14 @@ export default function Calendar() {
       setLoading(false)
     }, () => {
       if (cancelled) return
+      setDays({})
       setError('Could not load the calendar. Check your connection and try again.')
       setLoading(false)
     })
     return () => { cancelled = true }
   }, [year, month, reloadKey])
 
-  const today = todayStr()
+  const today = todayIn(timeZone || undefined)
   const reload = useCallback(() => setReloadKey(k => k + 1), [])
   const title = new Date(year, month - 1, 1).toLocaleDateString('en', { month: 'long', year: 'numeric' })
   const btn = 'text-xs uppercase tracking-wider px-3 py-2 rounded-sm border border-white/20 text-white/70 hover:text-white cursor-pointer'
@@ -76,9 +83,9 @@ export default function Calendar() {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h2 className="font-cormorant italic text-2xl">{title}</h2>
         <div className="flex gap-2">
-          <button type="button" className={btn} onClick={() => setYM(shiftMonth(year, month, -1))}>Previous</button>
-          <button type="button" className={btn} onClick={() => setYM(currentMonth())}>Today</button>
-          <button type="button" className={btn} onClick={() => setYM(shiftMonth(year, month, 1))}>Next</button>
+          <button type="button" className={btn} onClick={() => { navigated.current = true; setYM(shiftMonth(year, month, -1)) }}>Previous</button>
+          <button type="button" className={btn} onClick={() => { navigated.current = true; setYM(monthOf(today)) }}>Today</button>
+          <button type="button" className={btn} onClick={() => { navigated.current = true; setYM(shiftMonth(year, month, 1)) }}>Next</button>
         </div>
       </div>
 

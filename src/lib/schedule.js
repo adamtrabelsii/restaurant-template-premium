@@ -42,5 +42,5 @@ export function slotsFromServices(services) {
 // "13:00–15:30 · 19:00–22:00": the opening windows for display.
 export function describeHours(services) {
   if (!services || services.length === 0) return ''
-  return services.map(s => `${s.first_seating}–${s.last_seating}`).join(' · ')
+  return [...new Set(services.map(s => `${s.first_seating}–${s.last_seating}`))].join(' · ')
 }

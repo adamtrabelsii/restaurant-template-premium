@@ -9,12 +9,12 @@ import { fetchPublicSchedule, fetchPublicSettings } from '../lib/scheduleData'
 import { fetchAvailability, unavailableKind } from '../lib/availabilityData'
 
 const FIELD = 'w-full bg-transparent border-b border-white/15 text-white font-montserrat text-sm py-3 outline-none placeholder:text-white/25 focus:border-ardor-gold transition-colors duration-200'
-const GUESTS = [1, 2, 3, 4, 5, 6, 7, 8]
 const STEPS = ['when', 'time', 'details']
 const EASE = [0.16, 1, 0.3, 1]
 
 // Local date (not UTC) so the min doesn't drift around midnight
 const todayLocal = () => new Date().toLocaleDateString('en-CA')
+const addDaysLocal = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA') }
 
 export default function Reservations({ reducedMotion }) {
   const { t, lang } = useLanguage()
@@ -32,13 +32,22 @@ export default function Reservations({ reducedMotion }) {
   const [availError, setAvailError] = useState(false)
   const [availNonce, setAvailNonce] = useState(0)
   const [slaHours, setSlaHours] = useState(24)
+  const [maxParty, setMaxParty] = useState(10)
+  const [horizonDays, setHorizonDays] = useState(60)
   const [openHours, setOpenHours] = useState('')
   const [scheduleNote, setScheduleNote] = useState(null)
 
   useEffect(() => {
     let cancelled = false
     fetchPublicSettings(supabase)
-      .then(s => { if (!cancelled) setSlaHours(s.response_sla_hours) })
+      .then(s => {
+        if (cancelled) return
+        setSlaHours(s.response_sla_hours)
+        const max = Math.min(Number(s.max_party_size_online) || 10, 12)
+        setMaxParty(max)
+        setHorizonDays(Number(s.booking_horizon_days) || 60)
+        setData(d => (d.guests && d.guests > max ? { ...d, guests: '' } : d))
+      })
     return () => { cancelled = true }
   }, [])
 
@@ -279,6 +288,7 @@ export default function Reservations({ reducedMotion }) {
                           value={data.date}
                           onChange={e => setDate(e.target.value)}
                           min={todayLocal()}
+                          max={addDaysLocal(horizonDays)}
                           className={`${FIELD} [color-scheme:dark]`}
                         />
                         {isClosed && (
@@ -300,7 +310,7 @@ export default function Reservations({ reducedMotion }) {
                       <div>
                         <p id="res-guests-label" className="font-montserrat text-[10px] tracking-[0.4em] uppercase text-ardor-muted mb-3">{t('reservations.labels.guests')}</p>
                         <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-labelledby="res-guests-label">
-                          {GUESTS.map(g => (
+                          {Array.from({ length: maxParty }, (_, i) => i + 1).map(g => (
                             <button
                               key={g}
                               type="button"
@@ -317,6 +327,7 @@ export default function Reservations({ reducedMotion }) {
                             </button>
                           ))}
                         </div>
+                        <p className="font-montserrat text-xs text-white/50 mt-3">{t('reservations.largerGroups')}</p>
                       </div>
                     </motion.div>
                   )}

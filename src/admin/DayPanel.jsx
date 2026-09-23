@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabaseClient'
 import {
   buildOverride, buildBlock, describeOverride, describeBlock,
   bookingsInWindow, bookingsOutsideWindow, peakWarning,
-  pacingWarning, describeRemoval, isPastDate, bookingsPhrase,
+  pacingWarning, describeRemoval, isPastDate, bookingsPhrase, todayIn,
 } from '../lib/adminSchedule'
 
 const KINDS = [
@@ -30,6 +30,7 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
   const [ruleNames, setRuleNames] = useState([])
   const [peak, setPeak] = useState(0)
   const [maxParty, setMaxParty] = useState(null)
+  const [timeZone, setTimeZone] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
@@ -39,6 +40,7 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
   const [busy, setBusy] = useState(false)
   const dateRef = useRef(date)
   const mountedRef = useRef(true)
+  const submitRef = useRef(null)
 
   useEffect(() => {
     mountedRef.current = true
@@ -55,7 +57,7 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
         supabase.from('reservations').select('*').eq('date', forDate).in('status', ['pending', 'confirmed', 'seated']).order('time'),
         supabase.from('service_rules').select('service'),
         supabase.rpc('admin_month_overview', { p_from: forDate, p_to: forDate }),
-        supabase.from('settings').select('max_party_size_online').eq('id', true).single(),
+        supabase.from('settings').select('max_party_size_online, timezone').eq('id', true).single(),
       ])
       if (!mountedRef.current || dateRef.current !== forDate) return
       const failed = [eff, ov, bl, rs, ov2].find(r => r.error)
@@ -70,6 +72,7 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
         setRuleNames([...new Set((rules.data || []).map(r => r.service))])
         setPeak(ov2.data?.[0]?.peak_covers || 0)
         setMaxParty(st.data?.max_party_size_online ?? null)
+        if (st.data?.timezone) setTimeZone(st.data.timezone)
       }
     } catch {
       if (mountedRef.current && dateRef.current === forDate) setLoadError('Could not load this day. Check your connection and try again.')
@@ -91,8 +94,11 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
   const hasClosedOverride = overrides.some(o => o.kind === 'closed')
   const requireCapacity = services.length === 0 && !hasClosedOverride
   const specialOpening = form.kind === 'hours' && requireCapacity
+  const closedAll = overrides.some(o => o.kind === 'closed' && !o.service)
+  const showPublicNote = form.kind === 'closed' || form.kind === 'hours'
   const serviceNames = [...new Set([...ruleNames, ...services.map(s => s.service)])].sort()
-  const isPast = today ? isPastDate(date, today) : false
+  const todayNow = timeZone ? todayIn(timeZone) : today
+  const isPast = todayNow ? isPastDate(date, todayNow) : false
 
   function windowFor(service) {
     const name = (service || '').trim()
@@ -139,7 +145,7 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
         ? await supabase.from('date_overrides').update(p.row).eq('id', existing.id)
         : await supabase.from(p.table).insert(p.row)
       if (error) throw error
-      if (!mountedRef.current || dateRef.current !== forDate) return
+      if (!mountedRef.current || dateRef.current !== forDate) { onChanged?.(); return }
       setNotice({ kind: 'ok', text: existing ? 'Saved (replaced the earlier change).' : 'Saved.' })
       setPending(null)
       setForm(EMPTY_FORM)
@@ -160,8 +166,12 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
     setPending(null)
     const built = form.kind === 'block'
       ? buildBlock({ date, start: form.start, end: form.end, covers: form.covers, reason: form.reason })
-      : buildOverride({ date, ...form, requireCapacity: form.kind === 'hours' && requireCapacity })
+      : buildOverride({ date, ...form, publicNote: showPublicNote ? form.publicNote : '', requireCapacity: form.kind === 'hours' && requireCapacity })
     if (!built.ok) { setFormError(built.error); return }
+    if (closedAll && ['hours', 'capacity', 'stop_sell'].includes(form.kind)) {
+      setFormError('This day is closed. Remove the closure first.')
+      return
+    }
     const typed = form.kind === 'block' ? '' : form.service.trim()
     if (typed && !(form.kind === 'hours' && requireCapacity) && !serviceNames.includes(typed)) {
       setFormError(`Unknown service “${typed}”. Use one of: ${serviceNames.join(', ')}.`)
@@ -187,7 +197,7 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
     try {
       const { error } = await supabase.from(table).delete().eq('id', id)
       if (error) throw error
-      if (!mountedRef.current || dateRef.current !== forDate) return
+      if (!mountedRef.current || dateRef.current !== forDate) { onChanged?.(); return }
       setNotice({ kind: 'ok', text: 'Removed' })
       setPending(null)
       await load(forDate)
@@ -307,7 +317,7 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
             {form.kind === 'block' && <p className="text-xs text-white/50">The block ends at this time; the time itself is not blocked.</p>}
             {form.kind !== 'block' && (
               <div className="grid md:grid-cols-2 gap-3">
-                <div><label className={label} htmlFor="dp-public">Note shown to guests</label><input id="dp-public" className={input} value={form.publicNote} onChange={set('publicNote')} maxLength={200} /></div>
+                {showPublicNote && <div><label className={label} htmlFor="dp-public">Note shown to guests</label><input id="dp-public" className={input} value={form.publicNote} onChange={set('publicNote')} maxLength={200} /></div>}
                 <div><label className={label} htmlFor="dp-internal">Note for staff only</label><input id="dp-internal" className={input} value={form.internalNote} onChange={set('internalNote')} maxLength={500} /></div>
               </div>
             )}
@@ -328,11 +338,11 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
                 )}
                 <div className="flex flex-wrap gap-3">
                   <button type="button" autoFocus disabled={busy} onClick={() => (pending.mode === 'remove' ? remove(pending.table, pending.id) : commit(pending))} className="min-h-[36px] bg-ardor-gold text-ardor-darker text-xs uppercase tracking-wider font-medium px-4 py-2 rounded-sm disabled:opacity-50 cursor-pointer">{pending.mode === 'remove' ? 'Remove anyway' : 'Save anyway'}</button>
-                  <button type="button" onClick={() => setPending(null)} className="min-h-[36px] px-2 text-xs uppercase tracking-wider text-white/50 hover:text-white cursor-pointer">Cancel</button>
+                  <button type="button" onClick={() => { setPending(null); setTimeout(() => submitRef.current?.focus(), 0) }} className="min-h-[36px] px-2 text-xs uppercase tracking-wider text-white/50 hover:text-white cursor-pointer">Cancel</button>
                 </div>
               </div>
             ) : (
-              <button type="submit" disabled={busy} className="bg-ardor-gold text-ardor-darker text-xs uppercase tracking-wider font-medium px-4 py-2 rounded-sm disabled:opacity-50 cursor-pointer">
+              <button type="submit" ref={submitRef} disabled={busy} className="bg-ardor-gold text-ardor-darker text-xs uppercase tracking-wider font-medium px-4 py-2 rounded-sm disabled:opacity-50 cursor-pointer">
                 {busy ? 'Saving…' : 'Save change'}
               </button>
             )}

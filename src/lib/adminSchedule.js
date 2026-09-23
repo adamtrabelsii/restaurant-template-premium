@@ -59,6 +59,7 @@ export function buildOverride({ date, kind, service, first, last, maxCovers, pac
     for (const v of [mc, pc]) {
       if (v !== null && (!isInt(v) || v < 0)) return fail('Seats and arrivals must be whole numbers, 0 or more.')
     }
+    if (kind === 'capacity' && (mc === 0 || pc === 0)) return fail('To stop bookings for a day, use Close instead of 0.')
     if (kind === 'capacity' && mc === null && pc === null) return fail('Enter the seats or the arrivals per slot.')
     if (kind === 'hours' && requireCapacity) {
       if (!svc) return fail('Name the service (for example dinner) for a special opening.')
@@ -172,4 +173,31 @@ export const isPastDate = (dateStr, todayStr) => dateStr < todayStr
 export function describeRemoval(override, bookings) {
   if (override.kind !== 'hours' || !bookings || bookings.length === 0) return null
   return { text: 'Removing this puts the day back to its normal schedule.' }
+}
+
+// Another ACTIVE rule on the same weekday, with a different service name, whose
+// seating window shares a minute with the candidate's. Same-named rules are the
+// duplicate-name check's business.
+export function rulesOverlap(rules, candidate) {
+  if (candidate.active === false) return null
+  const name = String(candidate.service || '').trim().toLowerCase()
+  const a1 = toMin(candidate.first_seating)
+  const a2 = toMin(candidate.last_seating)
+  for (const o of rules) {
+    if (!o.active) continue
+    if (o.weekday !== candidate.weekday) continue
+    if (candidate.id != null && o.id === candidate.id) continue
+    if (String(o.service || '').trim().toLowerCase() === name) continue
+    if (toMin(o.first_seating) <= a2 && a1 <= toMin(o.last_seating)) return { other: o }
+  }
+  return null
+}
+
+// YYYY-MM-DD in the restaurant's timezone; browser-local if the zone is invalid.
+export function todayIn(timeZone, now = new Date()) {
+  try {
+    return now.toLocaleDateString('en-CA', { timeZone })
+  } catch {
+    return now.toLocaleDateString('en-CA')
+  }
 }

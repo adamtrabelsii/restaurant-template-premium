@@ -11,7 +11,7 @@ export async function fetchPublicSchedule(supabaseClient, dateStr) {
   return { services: data?.services || [], note: data?.note ?? null }
 }
 
-const DEFAULT_SETTINGS = { response_sla_hours: 24, max_party_size_online: 10 }
+const DEFAULT_SETTINGS = { response_sla_hours: 24, max_party_size_online: 10, booking_horizon_days: 60 }
 
 // Never throws: the booking form must still work if this call fails.
 export async function fetchPublicSettings(supabaseClient) {

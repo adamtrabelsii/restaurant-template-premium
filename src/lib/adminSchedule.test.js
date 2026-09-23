@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   monthBounds, shiftMonth, monthGrid, buildOverride, buildBlock, describeOverride, describeBlock,
   validateRule, validateTurnBands, validateSettings, bookingsOutsideWindow, bookingsInWindow, peakWarning,
-  pacingWarning, describeRemoval, isPastDate, bookingsPhrase,
+  pacingWarning, describeRemoval, isPastDate, bookingsPhrase, rulesOverlap, todayIn,
 } from './adminSchedule.js'
 
 describe('month helpers', () => {
@@ -188,5 +188,44 @@ describe('describeRemoval', () => {
   })
   it('warns when removing hours with bookings', () => {
     expect(describeRemoval({ kind: 'hours' }, bk).text).toContain('Removing this puts the day back to its normal schedule.')
+  })
+})
+
+describe('capacity zero guard', () => {
+  const b = { date: '2026-10-07', kind: 'capacity' }
+  it('rejects 0 seats or 0 arrivals and points to Close', () => {
+    const msg = 'To stop bookings for a day, use Close instead of 0.'
+    expect(buildOverride({ ...b, maxCovers: '0' })).toEqual({ ok: false, error: msg })
+    expect(buildOverride({ ...b, maxCovers: '20', pacing: '0' })).toEqual({ ok: false, error: msg })
+    expect(buildOverride({ ...b, maxCovers: '20', pacing: '5' }).ok).toBe(true)
+  })
+})
+
+describe('rulesOverlap', () => {
+  const r = (id, weekday, service, first, last, active = true) => ({ id, weekday, service, first_seating: first, last_seating: last, active })
+  const rules = [r(1, 3, 'dinner', '19:00', '22:00'), r(2, 4, 'dinner', '19:00', '22:00')]
+  it('finds an overlapping active rule on the same weekday', () => {
+    expect(rulesOverlap(rules, r(null, 3, 'lunch', '18:00', '20:00')).other.service).toBe('dinner')
+    expect(rulesOverlap(rules, r(null, 3, 'lunch', '22:00', '23:00'))).not.toBeNull()
+  })
+  it('allows other days, disjoint windows, itself, inactive rules', () => {
+    expect(rulesOverlap(rules, r(null, 3, 'lunch', '12:00', '14:00'))).toBeNull()
+    expect(rulesOverlap(rules, r(null, 2, 'lunch', '18:00', '20:00'))).toBeNull()
+    expect(rulesOverlap(rules, r(1, 3, 'dinner', '19:00', '22:00'))).toBeNull()
+    expect(rulesOverlap([r(1, 3, 'dinner', '19:00', '22:00', false)], r(null, 3, 'lunch', '18:00', '20:00'))).toBeNull()
+  })
+  it('ignores a same-named rule as an overlap (duplicates are handled separately)', () => {
+    expect(rulesOverlap(rules, r(null, 3, 'Dinner', '19:00', '22:00'))).toBeNull()
+  })
+})
+
+describe('todayIn', () => {
+  it('uses the restaurant timezone around midnight', () => {
+    const now = new Date('2026-10-07T23:30:00Z')
+    expect(todayIn('Europe/Madrid', now)).toBe('2026-10-08')
+    expect(todayIn('America/New_York', now)).toBe('2026-10-07')
+  })
+  it('falls back to a local date for an invalid timezone', () => {
+    expect(todayIn('Nope/Nowhere', new Date('2026-10-07T12:00:00Z'))).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 })

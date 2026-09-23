@@ -22,13 +22,13 @@ describe('fetchPublicSchedule', () => {
 
 describe('fetchPublicSettings', () => {
   it('returns the settings object, or defaults when missing', async () => {
-    expect(await fetchPublicSettings({ rpc: () => Promise.resolve({ data: { response_sla_hours: 12, max_party_size_online: 8 }, error: null }) }))
-      .toEqual({ response_sla_hours: 12, max_party_size_online: 8 })
+    expect(await fetchPublicSettings({ rpc: () => Promise.resolve({ data: { response_sla_hours: 12, max_party_size_online: 8, booking_horizon_days: 30 }, error: null }) }))
+      .toEqual({ response_sla_hours: 12, max_party_size_online: 8, booking_horizon_days: 30 })
     expect(await fetchPublicSettings({ rpc: () => Promise.resolve({ data: null, error: null }) }))
-      .toEqual({ response_sla_hours: 24, max_party_size_online: 10 })
+      .toEqual({ response_sla_hours: 24, max_party_size_online: 10, booking_horizon_days: 60 })
   })
   it('falls back to defaults when the rpc errors (the site must still work)', async () => {
     expect(await fetchPublicSettings({ rpc: () => Promise.resolve({ data: null, error: new Error('x') }) }))
-      .toEqual({ response_sla_hours: 24, max_party_size_online: 10 })
+      .toEqual({ response_sla_hours: 24, max_party_size_online: 10, booking_horizon_days: 60 })
   })
 })
