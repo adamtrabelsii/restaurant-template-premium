@@ -160,9 +160,3 @@ export const guestRequestReceivedEmail = (locale, row, { hours = 24 } = {}) => p
 export const guestConfirmedEmail = (locale, row) => pick(CONFIRMED, locale)(row)
 export const guestDeclinedEmail = (locale, row, { reason } = {}) => pick(DECLINED, locale)(row, { reason })
 export const guestExpiredEmail = (locale, row) => pick(EXPIRED, locale)(row)
-
-// TEMPORARY bridge: api/reservations.js still imports this old name, and
-// vite.config.js bundles api/ files, so a missing export would break every
-// test run. Task 4 switches the import to guestRequestReceivedEmail and MUST
-// delete this line (it would send the "confirmed" wording for a mere request).
-export const guestConfirmationEmail = guestConfirmedEmail

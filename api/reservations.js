@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { Resend } from 'resend'
 import { slotsForDate } from '../src/lib/schedule.js'
 import { fetchScheduleRules } from '../src/lib/scheduleData.js'
-import { ownerNotificationEmail, guestConfirmationEmail } from './_lib/emailTemplates.js'
+import { ownerNotificationEmail, guestRequestReceivedEmail } from './_lib/emailTemplates.js'
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
 const resend = new Resend(process.env.RESEND_API_KEY)
@@ -20,6 +20,16 @@ const UNAVAILABLE_REASONS = new Set([
 // text), but stripping control chars costs nothing and closes the door on
 // any downstream provider that behaves unexpectedly.
 const stripControlChars = (s) => String(s).replace(/[\r\n]+/g, ' ').trim()
+
+// Response time promised to guests; settings.response_sla_hours, default 24.
+async function responseHours() {
+  try {
+    const { data } = await supabase.from('settings').select('response_sla_hours').maybeSingle()
+    return data?.response_sla_hours || 24
+  } catch {
+    return 24
+  }
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -42,7 +52,11 @@ export default async function handler(req, res) {
       res.status(400).json({ ok: false, error: 'invalid' })
       return
     }
-    const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+    if (String(phone).replace(/\D/g, '').length < 6) {
+      res.status(400).json({ ok: false, error: 'invalid' })
+      return
+    }
+    const DATE_RE =/^(\d{4})-(\d{2})-(\d{2})$/
     const dateMatch = DATE_RE.exec(date)
     const parsedDate = dateMatch ? new Date(`${date}T00:00:00Z`) : null
     const isValidCalendarDate =
@@ -99,6 +113,10 @@ export default async function handler(req, res) {
         res.status(400).json({ ok: false, error: 'invalid' })
         return
       }
+      if (rpcError.message === 'too_many_requests') {
+        res.status(429).json({ ok: false, error: 'too_many' })
+        return
+      }
       if (UNAVAILABLE_REASONS.has(rpcError.message)) {
         res.status(409).json({ ok: false, error: 'unavailable', reason: rpcError.message })
         return
@@ -111,7 +129,7 @@ export default async function handler(req, res) {
     // The booking is saved — from here on, email failures are logged only,
     // never surfaced as a failure to the guest.
     try {
-      const owner = ownerNotificationEmail(row)
+      const owner = ownerNotificationEmail(row, { siteUrl: process.env.SITE_URL })
       await resend.emails.send({
         from: process.env.RESEND_FROM_EMAIL,
         to: process.env.RESTAURANT_NOTIFICATION_EMAIL,
@@ -124,7 +142,7 @@ export default async function handler(req, res) {
 
     if (row.email) {
       try {
-        const guest = guestConfirmationEmail(safeLocale, row)
+        const guest = guestRequestReceivedEmail(safeLocale, row, { hours: await responseHours() })
         await resend.emails.send({
           from: process.env.RESEND_FROM_EMAIL,
           to: row.email,

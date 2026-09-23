@@ -31,6 +31,15 @@ export default function Reservations({ reducedMotion }) {
   const [availLoading, setAvailLoading] = useState(false)
   const [availError, setAvailError] = useState(false)
   const [availNonce, setAvailNonce] = useState(0)
+  const [slaHours, setSlaHours] = useState(24)
+
+  useEffect(() => {
+    let cancelled = false
+    supabase.from('settings').select('response_sla_hours').maybeSingle()
+      .then(({ data: s }) => { if (!cancelled && s?.response_sla_hours) setSlaHours(s.response_sla_hours) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
 
   const update = (k, v) => {
     setData(d => ({ ...d, [k]: v }))
@@ -151,6 +160,11 @@ export default function Reservations({ reducedMotion }) {
           setSlotInfo(null)
           setAvailLoading(true)
           setAvailNonce(n => n + 1)
+          setLoading(false)
+          return
+        }
+        if (res.status === 429 || resBody.error === 'too_many') {
+          setError('too_many')
           setLoading(false)
           return
         }
@@ -461,7 +475,7 @@ export default function Reservations({ reducedMotion }) {
                 </svg>
               </div>
               <p className="font-cormorant italic text-ardor-gold text-3xl mb-3">{t('reservations.successTitle')}</p>
-              <p className="font-montserrat text-white/60 text-xs tracking-wide">{t('reservations.successBody')}</p>
+              <p className="font-montserrat text-white/60 text-xs tracking-wide">{t('reservations.successBody').replace('{hours}', String(slaHours))}</p>
             </motion.div>
           )}
         </AnimatePresence>
