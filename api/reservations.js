@@ -10,19 +10,9 @@ const resend = new Resend(process.env.RESEND_API_KEY)
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-// Generous 2-day grace window because "today" is computed from the guest's
-// browser-local date, not a fixed restaurant timezone. Depending on how far
-// behind UTC the guest's timezone is (up to UTC-12) and how late in their
-// own day they're booking, their local "today" can map to a UTC-midnight
-// instant that's more than 24 hours behind the server's UTC clock. Widening
-// the window comfortably covers every real-world UTC offset (UTC-12 to
-// UTC+14) plus a full day of "how late in their day" the guest might be,
-// without needing per-request timezone math.
-function isPastDate(dateStr) {
-  const requested = new Date(`${dateStr}T00:00:00Z`)
-  const graceFloor = new Date(Date.now() - 48 * 60 * 60 * 1000)
-  return requested < graceFloor
-}
+const UNAVAILABLE_REASONS = new Set([
+  'party_too_large', 'too_soon', 'too_far', 'full', 'pacing', 'large_parties',
+])
 
 // Strips CR/LF from free-text fields before they're stored or interpolated
 // into email subject/body text. Belt-and-suspenders hygiene: most email
@@ -73,10 +63,6 @@ export default async function handler(req, res) {
       res.status(400).json({ ok: false, error: 'invalid' })
       return
     }
-    if (isPastDate(date)) {
-      res.status(400).json({ ok: false, error: 'invalid' })
-      return
-    }
 
     const { rules, overrides } = await fetchScheduleRules(supabase, date)
     const allowed = slotsForDate(date, rules, overrides)
@@ -97,9 +83,27 @@ export default async function handler(req, res) {
       locale: safeLocale,
     }
 
-    const { error: insertError } = await supabase.from('reservations').insert(row)
-    if (insertError) {
-      console.error('reservations insert failed', insertError)
+    const { error: rpcError } = await supabase.rpc('request_reservation', {
+      p_date: row.date,
+      p_time: row.time,
+      p_guests: row.guests,
+      p_name: row.name,
+      p_email: row.email,
+      p_phone: row.phone,
+      p_notes: row.notes,
+      p_locale: row.locale,
+    })
+    if (rpcError) {
+      // check_capacity's reason codes come back as the exception message.
+      if (rpcError.message === 'invalid_input') {
+        res.status(400).json({ ok: false, error: 'invalid' })
+        return
+      }
+      if (UNAVAILABLE_REASONS.has(rpcError.message)) {
+        res.status(409).json({ ok: false, error: 'unavailable', reason: rpcError.message })
+        return
+      }
+      console.error('request_reservation failed', rpcError)
       res.status(500).json({ ok: false, error: 'server_error' })
       return
     }
