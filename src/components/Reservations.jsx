@@ -6,15 +6,12 @@ import FloatingPaths from './ui/floating-paths'
 import { supabase } from '../lib/supabaseClient'
 import { slotsForDate } from '../lib/schedule'
 import { fetchScheduleRules } from '../lib/scheduleData'
+import { fetchAvailability, unavailableKind } from '../lib/availabilityData'
 
 const FIELD = 'w-full bg-transparent border-b border-white/15 text-white font-montserrat text-sm py-3 outline-none placeholder:text-white/25 focus:border-ardor-gold transition-colors duration-200'
 const GUESTS = [1, 2, 3, 4, 5, 6, 7, 8]
-const STEPS = ['date', 'guests', 'details']
+const STEPS = ['when', 'time', 'details']
 const EASE = [0.16, 1, 0.3, 1]
-// Purely cosmetic: what the time grid shows before any date is picked.
-// Not used for validation — once a date is chosen, real slots from the
-// database replace this immediately.
-const PLACEHOLDER_TIMES = ['19:00', '19:30', '20:00', '20:30', '21:00', '21:30', '22:00']
 
 // Local date (not UTC) so the min doesn't drift around midnight
 const todayLocal = () => new Date().toLocaleDateString('en-CA')
@@ -30,6 +27,10 @@ export default function Reservations({ reducedMotion }) {
   const [times, setTimes] = useState(null)
   const [timesLoading, setTimesLoading] = useState(false)
   const [scheduleError, setScheduleError] = useState(false)
+  const [slotInfo, setSlotInfo] = useState(null) // [{ slot, available, reason }] or null
+  const [availLoading, setAvailLoading] = useState(false)
+  const [availError, setAvailError] = useState(false)
+  const [availNonce, setAvailNonce] = useState(0)
 
   const update = (k, v) => {
     setData(d => ({ ...d, [k]: v }))
@@ -64,6 +65,33 @@ export default function Reservations({ reducedMotion }) {
     return () => { cancelled = true }
   }, [data.date])
 
+  useEffect(() => {
+    if (!data.date || !data.guests || !times || times.length === 0) {
+      setSlotInfo(null)
+      setAvailError(false)
+      setAvailLoading(false)
+      return
+    }
+    let cancelled = false
+    setAvailLoading(true)
+    setAvailError(false)
+    fetchAvailability(supabase, data.date, Number(data.guests), times)
+      .then(rows => {
+        if (cancelled) return
+        setSlotInfo(rows)
+        setData(d => (rows.some(r => r.slot === d.time && r.available) ? d : { ...d, time: '' }))
+      })
+      .catch(() => {
+        if (cancelled) return
+        setAvailError(true)
+        setSlotInfo(null)
+      })
+      .finally(() => {
+        if (!cancelled) setAvailLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [data.date, data.guests, times, availNonce])
+
   const isMonday = data.date && !timesLoading && !scheduleError && times === null
   // Sunday-specific messaging (lunch only) is a static hint tied to today's
   // seeded schedule, not derived from the data. If the manager changes
@@ -71,21 +99,31 @@ export default function Reservations({ reducedMotion }) {
   // data-driven too — tracked as follow-up, not done here.
   const isSunday = data.date && new Date(`${data.date}T12:00:00`).getDay() === 0
 
-  // Resets times/scheduleError/timesLoading synchronously (batched with the
-  // date change) so isMonday can't flash true for one render before the
-  // effect below commits — see 17419e2. Don't remove as "redundant" with
-  // the effect's own resets.
+  // Resets times/scheduleError/timesLoading (and stale availability)
+  // synchronously, batched with the date change, so isMonday and the time
+  // grid can't flash a stale state for one render before the effects commit —
+  // see 17419e2. Don't remove as "redundant" with the effects' own resets.
   const setDate = (v) => {
     setData(d => ({ ...d, date: v }))
     setTimes(null)
     setScheduleError(false)
+    setSlotInfo(null)
     if (v) setTimesLoading(true)
   }
 
+  const pickGuests = (g) => {
+    update('guests', g)
+    setSlotInfo(null)
+    if (data.date) setAvailLoading(true)
+  }
+
+  const slotsPending = availLoading || (slotInfo === null && !availError)
+  const selectedOk = Boolean(slotInfo && slotInfo.some(r => r.slot === data.time && r.available))
+
   const canNext = () => {
-    if (step === 0) return data.date && data.time && !isMonday && !timesLoading
-    if (step === 1) return data.guests
-    return data.name && data.phone
+    if (step === 0) return Boolean(data.date && data.guests && !isMonday && !timesLoading && !scheduleError && times && times.length > 0)
+    if (step === 1) return Boolean(data.time && selectedOk && !slotsPending)
+    return Boolean(data.name && data.phone)
   }
 
   async function handleSubmit(e) {
@@ -102,6 +140,17 @@ export default function Reservations({ reducedMotion }) {
       })
       const resBody = await res.json().catch(() => ({}))
       if (!res.ok || !resBody.ok) {
+        if (resBody.error === 'unavailable') {
+          // Someone took the seats between picking a time and submitting:
+          // send the guest back to the time step with fresh availability.
+          setError('unavailable')
+          setStep(1)
+          setSlotInfo(null)
+          setAvailLoading(true)
+          setAvailNonce(n => n + 1)
+          setLoading(false)
+          return
+        }
         setError(resBody.error === 'closed' ? 'closed' : resBody.error === 'invalid' ? 'invalid' : 'server')
         setLoading(false)
         return
@@ -195,7 +244,7 @@ export default function Reservations({ reducedMotion }) {
                 <AnimatePresence mode="wait">
                   {step === 0 && (
                     <motion.div
-                      key="step-date"
+                      key="step-when"
                       initial={{ opacity: 0, x: 20 }}
                       animate={{ opacity: 1, x: 0 }}
                       exit={{ opacity: 0, x: -20 }}
@@ -217,66 +266,81 @@ export default function Reservations({ reducedMotion }) {
                         {isSunday && (
                           <p role="status" className="font-montserrat text-xs text-ardor-gold/80 mt-3">{t('reservations.sundayLunch')}</p>
                         )}
+                        {scheduleError && (
+                          <p role="alert" className="font-montserrat text-xs text-ardor-red mt-3">{t('reservations.scheduleError')}</p>
+                        )}
                       </div>
-                      {scheduleError && (
-                        <p role="alert" className="font-montserrat text-xs text-ardor-red mt-3">{t('reservations.scheduleError')}</p>
-                      )}
-                      {!isMonday && !scheduleError && (
-                        <div>
-                          <p id="res-time-label" role="status" className="font-montserrat text-[10px] tracking-[0.4em] uppercase text-ardor-muted mb-3">
-                            {timesLoading ? t('reservations.loadingTimes') : t('reservations.labels.time')}
-                          </p>
-                          <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-labelledby="res-time-label">
-                            {(times || PLACEHOLDER_TIMES).map(time => (
-                              <button
-                                key={time}
-                                type="button"
-                                role="radio"
-                                aria-checked={data.time === time}
-                                onClick={() => update('time', time)}
-                                disabled={timesLoading}
-                                className={`font-mono text-xs py-3 rounded-sm border transition-all duration-200 cursor-pointer tabular disabled:opacity-40 disabled:cursor-not-allowed ${
-                                  data.time === time
-                                    ? 'border-ardor-gold text-ardor-gold bg-ardor-gold/5'
-                                    : 'border-white/10 text-white/70 hover:border-white/30'
-                                }`}
-                              >
-                                {time}
-                              </button>
-                            ))}
-                          </div>
+                      <div>
+                        <p id="res-guests-label" className="font-montserrat text-[10px] tracking-[0.4em] uppercase text-ardor-muted mb-3">{t('reservations.labels.guests')}</p>
+                        <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-labelledby="res-guests-label">
+                          {GUESTS.map(g => (
+                            <button
+                              key={g}
+                              type="button"
+                              role="radio"
+                              aria-checked={data.guests === g}
+                              onClick={() => pickGuests(g)}
+                              className={`font-mono text-xl py-6 rounded-sm border transition-all duration-200 cursor-pointer tabular ${
+                                data.guests === g
+                                  ? 'border-ardor-gold text-ardor-gold bg-ardor-gold/5'
+                                  : 'border-white/10 text-white/70 hover:border-white/30'
+                              }`}
+                            >
+                              {g}
+                            </button>
+                          ))}
                         </div>
-                      )}
+                      </div>
                     </motion.div>
                   )}
 
                   {step === 1 && (
                     <motion.div
-                      key="step-guests"
+                      key="step-time"
                       initial={{ opacity: 0, x: 20 }}
                       animate={{ opacity: 1, x: 0 }}
                       exit={{ opacity: 0, x: -20 }}
                       transition={{ duration: 0.35, ease: EASE }}
+                      className="space-y-4"
                     >
-                      <p id="res-guests-label" className="font-montserrat text-[10px] tracking-[0.4em] uppercase text-ardor-muted mb-3">{t('reservations.labels.guests')}</p>
-                      <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-labelledby="res-guests-label">
-                        {GUESTS.map(g => (
-                          <button
-                            key={g}
-                            type="button"
-                            role="radio"
-                            aria-checked={data.guests === g}
-                            onClick={() => update('guests', g)}
-                            className={`font-mono text-xl py-6 rounded-sm border transition-all duration-200 cursor-pointer tabular ${
-                              data.guests === g
-                                ? 'border-ardor-gold text-ardor-gold bg-ardor-gold/5'
-                                : 'border-white/10 text-white/70 hover:border-white/30'
-                            }`}
-                          >
-                            {g}
-                          </button>
-                        ))}
-                      </div>
+                      <p id="res-time-label" role="status" className="font-montserrat text-[10px] tracking-[0.4em] uppercase text-ardor-muted">
+                        {slotsPending ? t('reservations.loadingTimes') : t('reservations.labels.time')}
+                      </p>
+                      {availError && (
+                        <p role="alert" className="font-montserrat text-xs text-ardor-red">{t('reservations.scheduleError')}</p>
+                      )}
+                      {!availError && (
+                        <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-labelledby="res-time-label">
+                          {(slotInfo || []).map(({ slot, available, reason }) => {
+                            const kind = unavailableKind(reason)
+                            return (
+                              <button
+                                key={slot}
+                                type="button"
+                                role="radio"
+                                aria-checked={data.time === slot}
+                                onClick={() => update('time', slot)}
+                                disabled={!available || slotsPending}
+                                className={`font-mono text-xs py-3 rounded-sm border transition-all duration-200 cursor-pointer tabular disabled:opacity-40 disabled:cursor-not-allowed ${
+                                  data.time === slot
+                                    ? 'border-ardor-gold text-ardor-gold bg-ardor-gold/5'
+                                    : 'border-white/10 text-white/70 hover:border-white/30'
+                                }`}
+                              >
+                                <span className={available ? '' : 'line-through'}>{slot}</span>
+                                {!available && (
+                                  <span className="block font-montserrat text-[9px] tracking-wide normal-case mt-1">
+                                    {kind === 'full' ? t('reservations.fullyBooked') : t('reservations.slotUnavailable')}
+                                  </span>
+                                )}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                      {slotInfo && slotInfo.length > 0 && slotInfo.every(r => !r.available) && (
+                        <p role="status" className="font-montserrat text-xs text-ardor-gold/80">{t('reservations.noTimesLeft')}</p>
+                      )}
                     </motion.div>
                   )}
 
