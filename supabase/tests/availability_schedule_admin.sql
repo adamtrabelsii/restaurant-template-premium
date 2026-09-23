@@ -147,6 +147,58 @@ begin
   n := n + 1;
   delete from date_overrides where date = d;
 
+  -- 8g. Special opening without capacity numbers falls back to the normal limits.
+  insert into date_overrides (date, service, kind, first_seating, last_seating) values (mon, 'dinner', 'hours', '19:00', '21:00');
+  if (select max_covers || '/' || pacing_max_covers || '/' || max_large_parties from effective_services(mon)) is distinct from
+     (select max(max_covers) || '/' || max(pacing_max_covers) || '/' || max(max_large_parties) from service_rules where active) then
+    raise exception 'FAIL 11a special opening fallback caps: got %', (select max_covers || '/' || pacing_max_covers || '/' || coalesce(max_large_parties::text,'null') from effective_services(mon));
+  end if;
+  n := n + 1;
+  insert into reservations (date, time, guests, name, phone, status)
+    select mon, '19:00', 10, 'SQLTEST', '000', 'confirmed' from generate_series(1, 4);
+  res := check_capacity(mon, '19:30', 2); n := n + 1;
+  if res is distinct from 'full' then raise exception 'FAIL 11b special opening without capacity is unlimited: got %', coalesce(res,'null'); end if;
+  delete from reservations where name = 'SQLTEST';
+  delete from date_overrides where date = mon;
+
+  -- 11c. Explicit max_covers on the special opening beats the fallback.
+  insert into date_overrides (date, service, kind, first_seating, last_seating, max_covers) values (mon, 'dinner', 'hours', '19:00', '21:00', 10);
+  if (select max_covers from effective_services(mon)) <> 10 then raise exception 'FAIL 11c explicit max_covers must win'; end if;
+  n := n + 1;
+  delete from date_overrides where date = mon;
+
+  -- 11d. Special opening uses the slot length of an (inactive) rule of the same name.
+  insert into service_rules (weekday, service, first_seating, last_seating, slot_minutes, max_covers, pacing_max_covers, max_large_parties, active)
+    values (4, 'brunch', '10:00', '11:00', 15, 20, 6, 1, false);
+  insert into date_overrides (date, service, kind, first_seating, last_seating) values (mon, 'brunch', 'hours', '10:00', '11:00');
+  if (select slot_minutes from effective_services(mon)) is distinct from 15 then
+    raise exception 'FAIL 11d special opening slot length: got %', (select slot_minutes from effective_services(mon)); end if;
+  n := n + 1;
+  delete from date_overrides where date = mon;
+  delete from service_rules where weekday = 4 and service = 'brunch';
+
+  -- 11e. Deterministic service choice on identical first_seating (alphabetical).
+  insert into service_rules (weekday, service, first_seating, last_seating, slot_minutes, max_covers, pacing_max_covers, max_large_parties)
+    values (3, 'aaa', '12:00', '14:00', 30, 5, 50, 5), (3, 'bbb', '12:00', '14:00', 30, 6, 50, 5);
+  res := check_capacity(d, '12:00', 6); n := n + 1;
+  if res is distinct from 'full' then raise exception 'FAIL 11e service choice not deterministic (aaa first): got %', coalesce(res,'null'); end if;
+  delete from service_rules where weekday = 3 and service in ('aaa', 'bbb');
+
+  -- 11f. Note length limits.
+  begin
+    insert into date_overrides (date, service, kind, public_note) values (d, null, 'closed', repeat('x', 301));
+    raise exception 'FAIL 11f 301-char public_note accepted';
+  exception when check_violation then null; end;
+  n := n + 1;
+  insert into date_overrides (date, service, kind, public_note) values (d, null, 'closed', repeat('x', 300));
+  delete from date_overrides where date = d;
+  n := n + 1;
+  begin
+    insert into date_overrides (date, service, kind, internal_note) values (d, null, 'closed', repeat('x', 501));
+    raise exception 'FAIL 11g 501-char internal_note accepted';
+  exception when check_violation then null; end;
+  n := n + 1;
+
   -- 9. The public can no longer read configuration tables directly.
   insert into date_overrides (date, service, kind, internal_note) values (d, null, 'closed', 'SQLTEST secret');
   if exists (select 1 from pg_policies where schemaname = 'public'
