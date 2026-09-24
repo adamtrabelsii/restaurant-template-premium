@@ -26,13 +26,25 @@ function useMounted() {
   return ref
 }
 
-function Section({ title, hint, children }) {
+function Section({ id, title, hint, children }) {
   return (
-    <section className="border border-white/10 rounded-sm p-3 sm:p-4 mb-8 min-w-0">
+    <section id={id} className="border border-white/10 rounded-sm p-3 sm:p-4 mb-8 min-w-0 scroll-mt-4">
       <h3 className="font-cormorant italic text-xl mb-1">{title}</h3>
       {hint && <p className="text-white/50 text-xs mb-4">{hint}</p>}
       {children}
     </section>
+  )
+}
+
+// A labelled sub-block within a Section, so a long field grid reads as
+// grouped questions ("when can guests book?") instead of one flat list.
+function Group({ title, hint, children }) {
+  return (
+    <div className="mb-5 last:mb-0">
+      <h4 className="text-xs uppercase tracking-wider text-ardor-gold/80 mb-0.5">{title}</h4>
+      {hint && <p className="text-white/40 text-xs mb-2">{hint}</p>}
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">{children}</div>
+    </div>
   )
 }
 
@@ -245,6 +257,7 @@ function WeeklySchedule() {
 
   return (
     <Section
+      id="weekly-schedule"
       title="Weekly schedule"
       hint="Changes apply to future bookings only. Existing bookings are never changed or cancelled."
     >
@@ -342,7 +355,7 @@ function TableTimes() {
   }
 
   return (
-    <Section title="Table times" hint="How long a table is held, by party size. Bands must not overlap.">
+    <Section id="table-times" title="Table times" hint="How long a table is held, by party size. Bands must not overlap.">
       <Msg loading={loading} loadError={loadError} notice={notice} />
       {!loading && !loadError && (
         <>
@@ -385,16 +398,42 @@ function TableTimes() {
 
 /* ---------------- Booking rules ---------------- */
 
-const FIELDS = [
-  ['booking_horizon_days', 'Booking horizon (days)'],
-  ['cutoff_minutes', 'Minimum notice (minutes)'],
-  ['max_party_size_online', 'Largest party online'],
-  ['large_party_threshold', 'Large party from'],
-  ['pending_hold_hours', 'Hold requests for (hours)'],
-  ['response_sla_hours', 'Promised reply time (hours)'],
-  ['overbook_pct', 'Overbooking (%)'],
-  ['max_pending_per_phone', 'Open requests per phone'],
+// Grouped so the page reads as answers to questions, not a flat field dump.
+const FIELD_GROUPS = [
+  {
+    title: 'When guests can book',
+    hint: 'How far ahead, and how last-minute, an online booking is allowed.',
+    fields: [
+      ['booking_horizon_days', 'Booking horizon (days)'],
+      ['cutoff_minutes', 'Minimum notice (minutes)'],
+    ],
+  },
+  {
+    title: 'Party sizes',
+    hint: 'Above the online limit, guests are asked to call instead.',
+    fields: [
+      ['max_party_size_online', 'Largest party online'],
+      ['large_party_threshold', 'Large party from'],
+    ],
+  },
+  {
+    title: 'Requests',
+    hint: 'Every booking is a request you approve. Unanswered ones expire and free the table.',
+    fields: [
+      ['pending_hold_hours', 'Hold requests for (hours)'],
+      ['response_sla_hours', 'Promised reply time (hours)'],
+      ['max_pending_per_phone', 'Open requests per phone'],
+    ],
+  },
+  {
+    title: 'Advanced',
+    hint: 'Rarely needed. Leave at 0 unless you know your no-show rate.',
+    fields: [
+      ['overbook_pct', 'Overbooking (%)'],
+    ],
+  },
 ]
+const FIELDS = FIELD_GROUPS.flatMap(g => g.fields)
 
 function BookingRules() {
   const mounted = useMounted()
@@ -449,31 +488,35 @@ function BookingRules() {
   }
 
   return (
-    <Section title="Booking rules">
+    <Section id="booking-rules" title="Booking rules">
       <Msg loading={loading} loadError={loadError} notice={notice} />
       {form && (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-            <div>
+          <Group title="Timezone" hint="Used so “closed on Monday” means Monday here, not on a server somewhere else.">
+            <div className="col-span-2 md:col-span-1">
               <label className={label} htmlFor="set-timezone">Timezone</label>
               <input
                 id="set-timezone" className={input} value={form.timezone} disabled={saving}
                 onChange={(e) => setForm(f => ({ ...f, timezone: e.target.value }))}
               />
             </div>
-            {FIELDS.map(([k, text]) => (
-              <div key={k}>
-                <label className={label} htmlFor={`set-${k}`}>{text}</label>
-                <input
-                  id={`set-${k}`} type="number" className={input} value={form[k]} disabled={saving}
-                  step={k === 'overbook_pct' ? 'any' : 1}
-                  onChange={(e) => setForm(f => ({ ...f, [k]: e.target.value }))}
-                />
-              </div>
-            ))}
-          </div>
-          <p className="text-white/50 text-xs mt-3">
-            The promised reply time should be equal to or shorter than the hold time, so requests are answered before they expire.
+          </Group>
+          {FIELD_GROUPS.map(g => (
+            <Group key={g.title} title={g.title} hint={g.hint}>
+              {g.fields.map(([k, text]) => (
+                <div key={k}>
+                  <label className={label} htmlFor={`set-${k}`}>{text}</label>
+                  <input
+                    id={`set-${k}`} type="number" className={input} value={form[k]} disabled={saving}
+                    step={k === 'overbook_pct' ? 'any' : 1}
+                    onChange={(e) => setForm(f => ({ ...f, [k]: e.target.value }))}
+                  />
+                </div>
+              ))}
+            </Group>
+          ))}
+          <p className="text-white/50 text-xs mt-1">
+            Tip: keep “Promised reply time” equal to or shorter than “Hold requests for”, so guests are answered before their request expires.
           </p>
           <button type="button" className={`${btn} mt-3`} disabled={saving} onClick={save}>
             {saving ? 'Saving…' : 'Save booking rules'}
@@ -484,11 +527,27 @@ function BookingRules() {
   )
 }
 
+const JUMP_LINKS = [
+  ['weekly-schedule', 'Weekly schedule'],
+  ['table-times', 'Table times'],
+  ['booking-rules', 'Booking rules'],
+]
+
 export default function Settings() {
   return (
     <AdminLayout>
       <h2 className="font-cormorant italic text-2xl mb-1">Settings</h2>
-      <p className="text-white/50 text-sm mb-6">Weekly schedule, table times and booking rules.</p>
+      <p className="text-white/50 text-sm mb-4">Weekly schedule, table times and booking rules.</p>
+      <nav aria-label="Jump to section" className="flex flex-wrap gap-2 mb-6">
+        {JUMP_LINKS.map(([id, text]) => (
+          <a
+            key={id} href={`#${id}`}
+            className="text-xs uppercase tracking-wider border border-white/15 rounded-full px-3 py-1.5 text-white/70 hover:text-ardor-gold hover:border-ardor-gold/50"
+          >
+            {text}
+          </a>
+        ))}
+      </nav>
       <WeeklySchedule />
       <TableTimes />
       <BookingRules />
