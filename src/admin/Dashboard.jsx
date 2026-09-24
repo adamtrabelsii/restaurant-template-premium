@@ -7,6 +7,11 @@ import AddEditModal from './AddEditModal'
 import { notifyRequestsChanged } from '../lib/adminApi'
 import { MANUAL_STATUSES, STATUSES } from './constants'
 
+// Native <select> dropdown popups render with browser/OS colors, not page
+// CSS, unless each <option> is styled directly — color-scheme alone isn't
+// honoured on every Chrome/Windows theme combination.
+const optionStyle = { backgroundColor: 'rgb(21 17 15)', color: 'rgb(244 239 231)' }
+
 // Pending rows are approved/declined on the Requests page so the guest is emailed.
 const statusOptions = (status) => status === 'pending'
   ? ['pending', 'cancelled']
@@ -74,18 +79,18 @@ export default function Dashboard() {
   return (
     <AdminLayout>
       <div className="flex flex-wrap items-center gap-3 mb-6">
-        <select value={dateFilter} onChange={e => setDateFilter(e.target.value)} className="bg-ardor-mid border border-white/10 text-sm px-3 py-2 rounded-sm">
-          <option value="upcoming">Upcoming</option>
-          <option value="past">Past</option>
-          <option value="custom">Specific date</option>
-          <option value="all">All dates</option>
+        <select value={dateFilter} onChange={e => setDateFilter(e.target.value)} className="bg-ardor-mid border border-white/10 text-sm px-3 py-2 rounded-sm [color-scheme:dark]">
+          <option value="upcoming" style={optionStyle}>Upcoming</option>
+          <option value="past" style={optionStyle}>Past</option>
+          <option value="custom" style={optionStyle}>Specific date</option>
+          <option value="all" style={optionStyle}>All dates</option>
         </select>
         {dateFilter === 'custom' && (
           <input type="date" value={customDate} onChange={e => setCustomDate(e.target.value)} className="bg-ardor-mid border border-white/10 text-sm px-3 py-2 rounded-sm [color-scheme:dark]" />
         )}
-        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="bg-ardor-mid border border-white/10 text-sm px-3 py-2 rounded-sm">
-          <option value="all">All statuses</option>
-          {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="bg-ardor-mid border border-white/10 text-sm px-3 py-2 rounded-sm [color-scheme:dark]">
+          <option value="all" style={optionStyle}>All statuses</option>
+          {STATUSES.map(s => <option key={s} value={s} style={optionStyle}>{s}</option>)}
         </select>
         <button onClick={() => setModalRow({})} className="ml-auto bg-ardor-gold text-ardor-darker text-xs uppercase tracking-wider font-medium px-4 py-2 rounded-sm cursor-pointer">
           + Add reservation
@@ -126,9 +131,9 @@ export default function Dashboard() {
                     <select
                       value={r.status}
                       onChange={e => updateStatus(r, e.target.value)}
-                      className="bg-ardor-mid border border-white/10 text-xs px-2 py-1 rounded-sm"
+                      className="bg-ardor-mid border border-white/10 text-xs px-2 py-1 rounded-sm [color-scheme:dark]"
                     >
-                      {statusOptions(r.status).map(s => <option key={s} value={s}>{s}</option>)}
+                      {statusOptions(r.status).map(s => <option key={s} value={s} style={optionStyle}>{s}</option>)}
                     </select>
                   </td>
                   <td className="py-2 pr-4 whitespace-nowrap">

@@ -19,7 +19,11 @@ const EMPTY_FORM = {
   start: '', end: '', covers: '', reason: '', publicNote: '', internalNote: '',
 }
 const hhmm = (t) => String(t).slice(0, 5)
-const input = 'w-full bg-transparent border border-white/15 text-sm px-2 py-2 rounded-sm'
+// Native <select> dropdown popups render with browser/OS colors, not page
+// CSS, unless each <option> is styled directly — color-scheme alone isn't
+// honoured on every Chrome/Windows theme combination.
+const optionStyle = { backgroundColor: 'rgb(21 17 15)', color: 'rgb(244 239 231)' }
+const input = 'w-full bg-transparent border border-white/15 text-sm px-2 py-2 rounded-sm [color-scheme:dark]'
 const label = 'block text-[10px] uppercase tracking-wider text-white/50 mb-1'
 
 export default function DayPanel({ date, today, onClose, onChanged }) {
@@ -285,7 +289,7 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
             <div>
               <label className={label} htmlFor="dp-kind">Type of change</label>
               <select id="dp-kind" className={`${input} bg-ardor-mid`} value={form.kind} onChange={e => { set('kind')(e); setPending(null); setFormError(null) }}>
-                {KINDS.map(k => <option key={k.value} value={k.value}>{k.label}</option>)}
+                {KINDS.map(k => <option key={k.value} value={k.value} style={optionStyle}>{k.label}</option>)}
               </select>
             </div>
             {specialOpening && (

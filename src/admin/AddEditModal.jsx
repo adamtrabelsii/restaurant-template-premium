@@ -3,6 +3,11 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { MANUAL_STATUSES } from './constants'
 
+// Native <select> dropdown popups render with browser/OS colors, not page
+// CSS, unless each <option> is styled directly — color-scheme alone isn't
+// honoured on every Chrome/Windows theme combination.
+const optionStyle = { backgroundColor: 'rgb(21 17 15)', color: 'rgb(244 239 231)' }
+
 export default function AddEditModal({ initial, onClose, onSaved }) {
   const isEdit = Boolean(initial?.id)
   // Pending rows are approved/declined on the Requests page so the guest is emailed.
@@ -134,8 +139,8 @@ export default function AddEditModal({ initial, onClose, onSaved }) {
         <div>
           <label className="block text-[10px] uppercase tracking-wider text-white/50 mb-1">Status</label>
           <select value={form.status} onChange={e => set('status', e.target.value)}
-            className="w-full bg-ardor-darker border border-white/15 text-white text-sm px-2 py-2 rounded-sm">
-            {statusOptions.map(s => <option key={s} value={s}>{s}</option>)}
+            className="w-full bg-ardor-darker border border-white/15 text-white text-sm px-2 py-2 rounded-sm [color-scheme:dark]">
+            {statusOptions.map(s => <option key={s} value={s} style={optionStyle}>{s}</option>)}
           </select>
           {pendingEdit && (
             <p className="text-xs text-white/50 mt-1">To approve or decline, use the Requests page so the guest is emailed.</p>
