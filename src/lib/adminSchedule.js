@@ -201,3 +201,30 @@ export function todayIn(timeZone, now = new Date()) {
     return now.toLocaleDateString('en-CA')
   }
 }
+
+// Minutes a party occupies its table, from the Settings-managed turn-time
+// bands (turn_times table). Mirrors the database's turn_minutes() SQL
+// function so the floor-plan display agrees with what the capacity engine
+// assumes. Falls back to 120 when no band matches, same as the SQL side.
+export function turnMinutesFor(guests, bands) {
+  const match = (bands || [])
+    .filter(b => guests >= b.min_guests && guests <= b.max_guests)
+    .sort((a, b) => a.min_guests - b.min_guests)[0]
+  return match ? match.minutes : 120
+}
+
+// Other bookings on the same table whose [startMinutes, endMinutes) window
+// overlaps the given one. Half-open intervals: touching but not overlapping
+// (one ends exactly when the other starts) is not a conflict. Bookings must
+// already carry startMinutes/endMinutes (computed by the caller from
+// b.time + turnMinutesFor(b.guests, bands) via toMinutes) — this function
+// stays pure and numeric, no string parsing.
+export function tableConflicts(bookings, tableId, startMinutes, endMinutes, excludeId) {
+  if (!tableId) return []
+  return bookings.filter(b =>
+    b.id !== excludeId &&
+    b.table_id === tableId &&
+    b.startMinutes < endMinutes &&
+    startMinutes < b.endMinutes
+  )
+}

@@ -3,6 +3,7 @@ import {
   monthBounds, shiftMonth, monthGrid, buildOverride, buildBlock, describeOverride, describeBlock,
   validateRule, validateTurnBands, validateSettings, bookingsOutsideWindow, bookingsInWindow, peakWarning,
   pacingWarning, describeRemoval, isPastDate, bookingsPhrase, rulesOverlap, todayIn,
+  turnMinutesFor, tableConflicts,
 } from './adminSchedule.js'
 
 describe('month helpers', () => {
@@ -227,5 +228,44 @@ describe('todayIn', () => {
   })
   it('falls back to a local date for an invalid timezone', () => {
     expect(todayIn('Nope/Nowhere', new Date('2026-10-07T12:00:00Z'))).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+})
+
+describe('turnMinutesFor', () => {
+  const bands = [
+    { min_guests: 1, max_guests: 2, minutes: 90 },
+    { min_guests: 3, max_guests: 4, minutes: 105 },
+    { min_guests: 5, max_guests: 6, minutes: 120 },
+    { min_guests: 7, max_guests: 999, minutes: 150 },
+  ]
+  it('picks the band containing the party size', () => {
+    expect(turnMinutesFor(2, bands)).toBe(90)
+    expect(turnMinutesFor(4, bands)).toBe(105)
+    expect(turnMinutesFor(10, bands)).toBe(150)
+  })
+  it('falls back to 120 minutes when no band matches or bands are empty', () => {
+    expect(turnMinutesFor(2, [])).toBe(120)
+    expect(turnMinutesFor(2, null)).toBe(120)
+    const gap = [{ min_guests: 1, max_guests: 2, minutes: 90 }, { min_guests: 5, max_guests: 6, minutes: 120 }]
+    expect(turnMinutesFor(3, gap)).toBe(120) // 3 falls in neither band
+  })
+})
+
+describe('tableConflicts', () => {
+  const b = (id, tableId, start, end) => ({ id, table_id: tableId, startMinutes: start, endMinutes: end })
+  it('finds other bookings on the same table whose window overlaps', () => {
+    const bookings = [b('a', 't1', 1140, 1230), b('b', 't1', 1200, 1290), b('c', 't1', 1260, 1350), b('d', 't2', 1140, 1230)]
+    const hits = tableConflicts(bookings, 't1', 1140, 1230, 'a')
+    expect(hits.map(x => x.id)).toEqual(['b'])
+  })
+  it('excludes the booking itself and returns [] with no table assigned', () => {
+    const bookings = [b('a', 't1', 1140, 1230)]
+    expect(tableConflicts(bookings, 't1', 1140, 1230, 'a')).toEqual([])
+    expect(tableConflicts(bookings, null, 1140, 1230, 'x')).toEqual([])
+  })
+  it('adjacent (touching, not overlapping) windows are not conflicts', () => {
+    const bookings = [b('a', 't1', 1140, 1230)]
+    expect(tableConflicts(bookings, 't1', 1230, 1290, 'b')).toEqual([])
+    expect(tableConflicts(bookings, 't1', 1050, 1140, 'b')).toEqual([])
   })
 })

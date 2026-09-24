@@ -5,12 +5,12 @@
 // get_public_schedule); these functions only turn its answer into slot lists
 // and display text. No Supabase, no network: see scheduleData.js.
 
-function toMinutes(hhmm) {
+export function toMinutes(hhmm) {
   const [h, m] = hhmm.split(':').map(Number)
   return h * 60 + m
 }
 
-function toHHMM(totalMinutes) {
+export function toHHMM(totalMinutes) {
   const h = Math.floor(totalMinutes / 60).toString().padStart(2, '0')
   const m = (totalMinutes % 60).toString().padStart(2, '0')
   return `${h}:${m}`
