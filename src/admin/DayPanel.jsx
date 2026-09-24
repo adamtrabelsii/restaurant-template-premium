@@ -6,6 +6,7 @@ import {
   bookingsInWindow, bookingsOutsideWindow, peakWarning,
   pacingWarning, describeRemoval, isPastDate, bookingsPhrase, todayIn,
 } from '../lib/adminSchedule'
+import FloorPlan from './FloorPlan'
 
 const KINDS = [
   { value: 'closed', label: 'Close' },
@@ -42,6 +43,7 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
   const [pending, setPending] = useState(null) // { table, row, affected, warning }
   const [notice, setNotice] = useState(null) // { kind: 'ok'|'error', text }
   const [busy, setBusy] = useState(false)
+  const [tab, setTab] = useState('schedule')
   const dateRef = useRef(date)
   const mountedRef = useRef(true)
   const submitRef = useRef(null)
@@ -91,6 +93,7 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
     setPending(null)
     setFormError(null)
     setForm(EMPTY_FORM)
+    setTab('schedule')
     load(date)
   }, [date, load])
 
@@ -244,6 +247,33 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
 
       {!loading && !loadError && (
         <>
+          <div className="flex gap-2 mb-4" role="tablist" aria-label="Day panel view">
+            <button
+              type="button" role="tab" aria-selected={tab === 'schedule'} onClick={() => setTab('schedule')}
+              className={`min-h-[36px] px-3 py-1.5 text-xs uppercase tracking-wider rounded-sm border cursor-pointer ${tab === 'schedule' ? 'border-ardor-gold text-ardor-gold' : 'border-white/20 text-white/70 hover:text-white'}`}
+            >
+              Schedule
+            </button>
+            <button
+              type="button" role="tab" aria-selected={tab === 'floorplan'} onClick={() => setTab('floorplan')}
+              className={`min-h-[36px] px-3 py-1.5 text-xs uppercase tracking-wider rounded-sm border cursor-pointer ${tab === 'floorplan' ? 'border-ardor-gold text-ardor-gold' : 'border-white/20 text-white/70 hover:text-white'}`}
+            >
+              Floor plan
+            </button>
+          </div>
+
+          {tab === 'floorplan' && (
+            <FloorPlan
+              date={date}
+              services={services}
+              bookings={bookings}
+              isPast={isPast}
+              onSaved={async () => { await load(date); onChanged?.() }}
+            />
+          )}
+
+          {tab === 'schedule' && (
+          <>
           <h4 className="text-[10px] uppercase tracking-wider text-white/50 mb-2">Schedule for this day</h4>
           {services.length === 0 ? <p className="text-sm mb-3">Closed</p> : (
             <ul className="text-sm mb-3 space-y-1">
@@ -351,6 +381,8 @@ export default function DayPanel({ date, today, onClose, onChanged }) {
               </button>
             )}
           </form></>}
+          </>
+          )}
         </>
       )}
     </section>
