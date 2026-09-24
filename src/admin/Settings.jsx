@@ -294,6 +294,194 @@ function WeeklySchedule() {
   )
 }
 
+/* ---------------- Tables ---------------- */
+
+const toTableRow = (t) => ({
+  key: t.id, id: t.id, number: t.number, seats: String(t.seats), active: !!t.active, isNew: false,
+})
+let tableTempCounter = 0
+const newTableRow = () => ({
+  key: `new-table-${++tableTempCounter}`, id: null, number: '', seats: '2', active: true, isNew: true,
+})
+
+function TableRow({ row, busy, error, confirming, onChange, onSave, onDelete, onAskDelete, onCancelDelete }) {
+  const id = `table-${row.key}`
+  return (
+    <div className="border border-white/10 rounded-sm p-3 mt-2">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div>
+          <label className={label} htmlFor={`${id}-number`}>Table</label>
+          <input
+            id={`${id}-number`} className={input} value={row.number} disabled={busy} maxLength={20}
+            onChange={(e) => onChange(row.key, { number: e.target.value })}
+          />
+        </div>
+        <div>
+          <label className={label} htmlFor={`${id}-seats`}>Seats</label>
+          <input
+            id={`${id}-seats`} type="number" min="1" className={input} value={row.seats} disabled={busy}
+            onChange={(e) => onChange(row.key, { seats: e.target.value })}
+          />
+        </div>
+        <div className="flex items-end">
+          <label className="flex items-center gap-2 text-sm pb-2">
+            <input
+              type="checkbox" checked={row.active} disabled={busy}
+              onChange={(e) => onChange(row.key, { active: e.target.checked })}
+            />
+            Active
+          </label>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 mt-3">
+        <button type="button" className={btn} disabled={busy} onClick={() => onSave(row.key)}>
+          {row.isNew ? 'Add' : 'Save'}
+        </button>
+        {confirming ? (
+          <span className="flex items-center gap-2 text-sm">
+            Delete this table?
+            <button type="button" className={btn} disabled={busy} onClick={() => onDelete(row.key)}>Yes</button>
+            <button type="button" className={btn} disabled={busy} onClick={onCancelDelete}>No</button>
+          </span>
+        ) : (
+          <button type="button" className={btn} disabled={busy} onClick={() => onAskDelete(row.key)}>
+            {row.isNew ? 'Discard' : 'Delete'}
+          </button>
+        )}
+      </div>
+      {error && <p className="text-red-400 text-sm mt-2" role="alert">{error}</p>}
+    </div>
+  )
+}
+
+function Tables() {
+  const mounted = useMounted()
+  const [rows, setRows] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
+  const [notice, setNotice] = useState(null)
+  const [rowErrors, setRowErrors] = useState({})
+  const [busyKey, setBusyKey] = useState(null)
+  const [confirmKey, setConfirmKey] = useState(null)
+  const busyRef = useRef(false)
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const { data, error } = await supabase.from('tables').select('*').order('number')
+        if (cancelled) return
+        if (error) setLoadError(error.message)
+        else setRows((data || []).map(toTableRow))
+      } catch {
+        if (!cancelled) setLoadError('Could not load tables. Check your connection and try again.')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [])
+
+  const change = (key, patch) => setRows(rs => rs.map(r => (r.key === key ? { ...r, ...patch } : r)))
+  const setErr = (key, text) => setRowErrors(e => ({ ...e, [key]: text }))
+
+  const save = async (key) => {
+    if (busyRef.current) return
+    const row = rows.find(r => r.key === key)
+    if (!row) return
+    setNotice(null)
+    const number = row.number.trim()
+    const seats = num(row.seats)
+    if (!number) { setErr(key, 'Give the table a number or name.'); return }
+    if (!Number.isInteger(seats) || seats < 1) { setErr(key, 'Seats must be a whole number, 1 or more.'); return }
+    const clash = rows.some(r => r.key !== key && r.active && row.active && r.number.trim().toLowerCase() === number.toLowerCase())
+    if (clash) { setErr(key, 'Another active table already has this number.'); return }
+    setErr(key, null)
+    busyRef.current = true
+    setBusyKey(key)
+    try {
+      const payload = { number, seats, active: row.active }
+      const q = row.isNew
+        ? supabase.from('tables').insert(payload).select().single()
+        : supabase.from('tables').update(payload).eq('id', row.id).select().single()
+      const { data, error } = await q
+      if (!mounted.current) return
+      if (error) {
+        setErr(key, error.code === '23505' || /duplicate|unique/i.test(error.message)
+          ? 'Another active table already has this number.'
+          : error.message)
+      } else {
+        setRows(rs => rs.map(r => (r.key === key ? toTableRow(data) : r)))
+        setNotice({ kind: 'ok', text: 'Table saved.' })
+      }
+    } catch {
+      if (mounted.current) setErr(key, 'Could not save. Check your connection and try again.')
+    } finally {
+      busyRef.current = false
+      if (mounted.current) setBusyKey(null)
+    }
+  }
+
+  const remove = async (key) => {
+    if (busyRef.current) return
+    const row = rows.find(r => r.key === key)
+    if (!row) return
+    setNotice(null)
+    if (row.isNew) {
+      setRows(rs => rs.filter(r => r.key !== key))
+      setConfirmKey(null)
+      return
+    }
+    busyRef.current = true
+    setBusyKey(key)
+    try {
+      const { error } = await supabase.from('tables').delete().eq('id', row.id)
+      if (!mounted.current) return
+      if (error) setErr(key, error.message)
+      else {
+        setRows(rs => rs.filter(r => r.key !== key))
+        setNotice({ kind: 'ok', text: 'Table deleted. Any of its bookings are now unassigned, not deleted.' })
+      }
+      setConfirmKey(null)
+    } catch {
+      if (mounted.current) setErr(key, 'Could not delete. Check your connection and try again.')
+    } finally {
+      busyRef.current = false
+      if (mounted.current) setBusyKey(null)
+    }
+  }
+
+  return (
+    <Section
+      id="tables"
+      title="Tables"
+      hint="Used only for the day view's floor plan. Has no effect on how many online bookings are accepted — that's still controlled by Weekly schedule."
+    >
+      <Msg loading={loading} loadError={loadError} notice={notice} />
+      {!loading && !loadError && (
+        <>
+          {rows.length === 0 && <p className="text-white/50 text-sm mb-2">No tables yet.</p>}
+          {rows.map(r => (
+            <TableRow
+              key={r.key} row={r} busy={busyKey === r.key} error={rowErrors[r.key]}
+              confirming={confirmKey === r.key}
+              onChange={change} onSave={save} onDelete={remove}
+              onAskDelete={(k) => (r.isNew ? remove(k) : setConfirmKey(k))}
+              onCancelDelete={() => setConfirmKey(null)}
+            />
+          ))}
+          <button
+            type="button" className={`${btn} mt-3`} disabled={busyKey !== null}
+            onClick={() => setRows(rs => [...rs, newTableRow()])}
+          >
+            Add table
+          </button>
+        </>
+      )}
+    </Section>
+  )
+}
+
 /* ---------------- Table times ---------------- */
 
 function TableTimes() {
@@ -529,6 +717,7 @@ function BookingRules() {
 
 const JUMP_LINKS = [
   ['weekly-schedule', 'Weekly schedule'],
+  ['tables', 'Tables'],
   ['table-times', 'Table times'],
   ['booking-rules', 'Booking rules'],
 ]
@@ -549,6 +738,7 @@ export default function Settings() {
         ))}
       </nav>
       <WeeklySchedule />
+      <Tables />
       <TableTimes />
       <BookingRules />
     </AdminLayout>
