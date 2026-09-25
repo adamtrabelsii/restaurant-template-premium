@@ -7,9 +7,11 @@
 // (added in a later task) writes directly to `reservations`, the same
 // direct-update pattern AddEditModal.jsx already uses for staff edits.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { motion } from 'framer-motion'
 import { supabase } from '../lib/supabaseClient'
 import { toMinutes, toHHMM } from '../lib/schedule'
 import { turnMinutesFor, tableConflicts } from '../lib/adminSchedule'
+import AddEditModal from './AddEditModal'
 
 const MIN_PX_PER_MINUTE = 2.2 // floor, so a short-range day is still readable
 const BLOCK_MIN_WIDTH = 64
@@ -29,6 +31,12 @@ export default function FloorPlan({ date, services, bookings, isPast, onSaved })
   const [bands, setBands] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
+  const [warning, setWarning] = useState(null)
+  const [editing, setEditing] = useState(null) // the booking object, or null
+  const [canDrag, setCanDrag] = useState(false)
+  const gridRef = useRef(null)
+  const rowRefs = useRef({}) // rowKey -> element
+  const pressStartRef = useRef(null) // { x, y } at pointerdown, to tell a click from a drag independent of framer-motion's own drag-threshold state
 
   useEffect(() => {
     let cancelled = false
@@ -53,6 +61,10 @@ export default function FloorPlan({ date, services, bookings, isPast, onSaved })
     return () => { cancelled = true }
   }, [date])
 
+  useEffect(() => {
+    setCanDrag(typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches === true)
+  }, [])
+
   // The day's time range: earliest first_seating to latest last_seating
   // across every open service (already computed by DayPanel's own
   // effective_services call — this component just reads it).
@@ -70,6 +82,10 @@ export default function FloorPlan({ date, services, bookings, isPast, onSaved })
     const duration = turnMinutesFor(b.guests, bands)
     return { ...b, startMinutes, endMinutes: startMinutes + duration, duration }
   }), [bookings, bands])
+
+  const SNAP_MINUTES = 15
+  const snap = (minutes) => Math.round(minutes / SNAP_MINUTES) * SNAP_MINUTES
+  const rowKey = (id) => id ?? 'unassigned'
 
   const hourMarks = useMemo(() => {
     if (!range) return []
@@ -95,27 +111,114 @@ export default function FloorPlan({ date, services, bookings, isPast, onSaved })
     ...tables,
   ]
 
+  async function handleDrop(b, clientX, clientY) {
+    const grid = gridRef.current
+    if (!grid) return
+    const gridRect = grid.getBoundingClientRect()
+    const newMinutesRaw = range.start + (clientX - gridRect.left) / pixelsPerMinute
+    const newMinutes = Math.max(range.start, Math.min(range.end, snap(newMinutesRaw)))
+    const newTime = toHHMM(newMinutes)
+
+    let newTableId = b.table_id ?? null
+    for (const row of rows) {
+      const el = rowRefs.current[rowKey(row.id)]
+      if (!el) continue
+      const r = el.getBoundingClientRect()
+      if (clientY >= r.top && clientY <= r.bottom) { newTableId = row.id; break }
+    }
+
+    if (newTableId === (b.table_id ?? null) && newTime === b.time) return // no-op drag
+
+    const duration = turnMinutesFor(b.guests, bands)
+    const newStart = newMinutes
+    const newEnd = newMinutes + duration
+    const conflicts = tableConflicts(
+      positioned.map(x => (x.id === b.id ? { ...x, table_id: newTableId, startMinutes: newStart, endMinutes: newEnd } : x)),
+      newTableId, newStart, newEnd, b.id,
+    )
+
+    const { error } = await supabase.from('reservations').update({ table_id: newTableId, time: newTime }).eq('id', b.id)
+    if (error) {
+      setWarning(`Could not move ${b.name}: ${error.message}`)
+      return
+    }
+    if (conflicts.length > 0) {
+      const names = conflicts.map(c => `${c.name} (${toHHMM(c.startMinutes)})`).join(', ')
+      const tableLabel = tables.find(t => t.id === newTableId)?.number
+      setWarning(`Table ${tableLabel ?? '—'} now has an overlapping booking: ${names}. Nothing was blocked — double-check by eye.`)
+    } else {
+      setWarning(null)
+    }
+    onSaved?.()
+  }
+
   const block = (b) => {
     const left = (b.startMinutes - range.start) * pixelsPerMinute
     const width = Math.max(BLOCK_MIN_WIDTH, b.duration * pixelsPerMinute)
     const conflicted = tableConflicts(positioned, b.table_id, b.startMinutes, b.endMinutes, b.id).length > 0
-    return (
-      <div
-        key={b.id}
-        className={`absolute top-1 bottom-1 rounded-sm px-2 py-1 text-xs overflow-hidden bg-ardor-gold/20 border ${conflicted ? 'border-ardor-red' : 'border-ardor-gold/40'}`}
-        style={{ left, width }}
-        title={`${b.name} · ${b.guests} ${b.guests === 1 ? 'guest' : 'guests'} · ${toHHMM(b.startMinutes)}–${toHHMM(b.endMinutes)}`}
-      >
+    const draggable = canDrag && !isPast
+    const content = (
+      <>
         <div className="font-medium truncate">{b.name}</div>
         <div className="text-white/60 truncate">{toHHMM(b.startMinutes)} · {b.guests}g</div>
-      </div>
+      </>
+    )
+    const className = `absolute top-1 bottom-1 rounded-sm px-2 py-1 text-xs overflow-hidden bg-ardor-gold/20 border ${conflicted ? 'border-ardor-red' : 'border-ardor-gold/40'} ${draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`
+    const title = `${b.name} · ${b.guests} ${b.guests === 1 ? 'guest' : 'guests'} · ${toHHMM(b.startMinutes)}–${toHHMM(b.endMinutes)}`
+
+    if (!draggable) {
+      return (
+        <button key={b.id} type="button" className={`${className} text-left`} style={{ left, width }} title={title} onClick={() => setEditing(b)}>
+          {content}
+        </button>
+      )
+    }
+
+    // framer-motion only calls onDragEnd once its own PanSession has registered an actual
+    // drag (its internal `isDragging` flag, set after movement passes framer's own ~3px
+    // threshold — see node_modules/framer-motion's drag controls `stop()`: it bails out
+    // before invoking onDragEnd when that flag is false). A stationary click never crosses
+    // that threshold, so onDragEnd never fires for it and a "moved" check placed inside
+    // onDragEnd alone can't open the modal on click. So: track the pointerdown position
+    // ourselves and use a plain onClick (which always fires on mouseup-over-same-element,
+    // independent of framer's drag state) to tell a click from a drag.
+    return (
+      <motion.div
+        key={b.id}
+        className={className}
+        style={{ left, width }}
+        title={title}
+        drag
+        dragMomentum={false}
+        dragElastic={0}
+        dragConstraints={gridRef}
+        onPointerDown={(e) => { pressStartRef.current = { x: e.clientX, y: e.clientY } }}
+        onClick={(e) => {
+          const start = pressStartRef.current
+          const moved = start ? Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5 : false
+          if (!moved) setEditing(b)
+        }}
+        onDragEnd={(event, info) => {
+          const point = 'clientX' in event ? event : (event.changedTouches?.[0] || info.point)
+          handleDrop(b, point.clientX ?? info.point.x, point.clientY ?? info.point.y)
+        }}
+      >
+        {content}
+      </motion.div>
     )
   }
 
   return (
     <div>
       {isPast && <p className="text-sm text-ardor-gold mb-3">This date has passed. The floor plan is read-only.</p>}
-      <div className="overflow-x-auto">
+      {warning && (
+        <p role="alert" className="text-sm text-amber-400 mb-3">
+          {warning}
+          <button type="button" className="ml-2 underline cursor-pointer" onClick={() => setWarning(null)}>Dismiss</button>
+        </p>
+      )}
+      {!canDrag && <p className="text-xs text-white/40 mb-2">Drag-and-drop needs a mouse. Tap a booking to edit it instead.</p>}
+      <div className="overflow-x-auto" ref={gridRef}>
         <div style={{ minWidth: gridWidth + 140 }}>
           <div className="flex">
             <div className="w-[140px] shrink-0" />
@@ -128,7 +231,7 @@ export default function FloorPlan({ date, services, bookings, isPast, onSaved })
             </div>
           </div>
           {rows.map(row => (
-            <div key={row.id ?? 'unassigned'} className="flex border-t border-white/10">
+            <div key={rowKey(row.id)} className="flex border-t border-white/10" ref={(el) => { rowRefs.current[rowKey(row.id)] = el }}>
               <div className="w-[140px] shrink-0 py-3 pr-2 text-xs">
                 <div className="font-medium">{row.id ? `Table ${row.number}` : 'Unassigned'}</div>
                 {row.seats != null && <div className="text-white/40">{row.seats} seats</div>}
@@ -140,6 +243,13 @@ export default function FloorPlan({ date, services, bookings, isPast, onSaved })
           ))}
         </div>
       </div>
+      {editing && (
+        <AddEditModal
+          initial={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); onSaved?.() }}
+        />
+      )}
     </div>
   )
 }
