@@ -34,6 +34,11 @@ export default function FloorPlan({ date, services, bookings, isPast, onSaved })
   const [warning, setWarning] = useState(null)
   const [editing, setEditing] = useState(null) // the booking object, or null
   const [canDrag, setCanDrag] = useState(false)
+  // Bumped on every completed drag gesture (whether or not it changed the booking's
+  // table/time) and folded into each block's key below, so the dragged element always
+  // fully remounts after a drop — clearing framer-motion's internal drag transform
+  // instead of stacking it on top of the freshly computed `left` position.
+  const [dragTick, setDragTick] = useState(0)
   const gridRef = useRef(null)
   const timelineRef = useRef(null) // the timeline area (excludes the 140px row-label column), for accurate x -> minutes conversion
   const rowRefs = useRef({}) // rowKey -> element
@@ -188,7 +193,13 @@ export default function FloorPlan({ date, services, bookings, isPast, onSaved })
     // independent of framer's drag state) to tell a click from a drag.
     return (
       <motion.div
-        key={b.id}
+        // Keyed on position and dragTick, not just id: after a drop, framer-motion
+        // keeps its internal drag x/y transform on the same DOM node once React
+        // reuses it, so the new `left` position lands stacked on top of the
+        // leftover drag offset instead of replacing it. Changing the key forces a
+        // clean remount at the correct spot instead of a stale, drifted one — for
+        // both an actual move (table/time changed) and a drop back near its start.
+        key={`${b.id}:${b.table_id ?? 'u'}:${b.time}:${dragTick}`}
         className={className}
         style={{ left, width }}
         title={title}
@@ -203,6 +214,7 @@ export default function FloorPlan({ date, services, bookings, isPast, onSaved })
           if (!moved) setEditing(b)
         }}
         onDragEnd={(event, info) => {
+          setDragTick(t => t + 1)
           const point = 'clientX' in event ? event : (event.changedTouches?.[0] || info.point)
           handleDrop(b, point.clientX ?? info.point.x, point.clientY ?? info.point.y)
         }}
