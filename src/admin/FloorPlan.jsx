@@ -35,6 +35,7 @@ export default function FloorPlan({ date, services, bookings, isPast, onSaved })
   const [editing, setEditing] = useState(null) // the booking object, or null
   const [canDrag, setCanDrag] = useState(false)
   const gridRef = useRef(null)
+  const timelineRef = useRef(null) // the timeline area (excludes the 140px row-label column), for accurate x -> minutes conversion
   const rowRefs = useRef({}) // rowKey -> element
   const pressStartRef = useRef(null) // { x, y } at pointerdown, to tell a click from a drag independent of framer-motion's own drag-threshold state
 
@@ -112,10 +113,13 @@ export default function FloorPlan({ date, services, bookings, isPast, onSaved })
   ]
 
   async function handleDrop(b, clientX, clientY) {
-    const grid = gridRef.current
-    if (!grid) return
-    const gridRect = grid.getBoundingClientRect()
-    const newMinutesRaw = range.start + (clientX - gridRect.left) / pixelsPerMinute
+    // Use the timeline area's own rect, not the outer grid's — the grid also contains the
+    // 140px row-label column, and using the grid's left edge here under-subtracts by that
+    // width (and ignores horizontal scroll), landing drops ~64 minutes later than dropped.
+    const timeline = timelineRef.current
+    if (!timeline) return
+    const timelineRect = timeline.getBoundingClientRect()
+    const newMinutesRaw = range.start + (clientX - timelineRect.left) / pixelsPerMinute
     const newMinutes = Math.max(range.start, Math.min(range.end, snap(newMinutesRaw)))
     const newTime = toHHMM(newMinutes)
 
@@ -222,7 +226,7 @@ export default function FloorPlan({ date, services, bookings, isPast, onSaved })
         <div style={{ minWidth: gridWidth + 140 }}>
           <div className="flex">
             <div className="w-[140px] shrink-0" />
-            <div className="relative flex-1" style={{ height: 24 }}>
+            <div className="relative flex-1" ref={timelineRef} style={{ height: 24 }}>
               {hourMarks.map(m => (
                 <div key={m} className="absolute top-0 text-[10px] text-white/40" style={{ left: (m - range.start) * pixelsPerMinute }}>
                   {toHHMM(m)}
